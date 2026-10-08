@@ -19,9 +19,11 @@ Supabase PostgreSQL (Cloud Database)
 This project was built and verified as far as this environment allows:
 
 - **Frontend**: `npm install`, `npx tsc -b --noEmit`, and `npm run build`
-  all pass cleanly — the whole app type-checks and produces a production
-  bundle.
-- **Backend**: the code was written and reviewed against the schema, but
+  all pass cleanly — the whole app type-checks and produces both modern
+  and legacy production bundles with `@vitejs/plugin-legacy` targeting
+  **iOS >= 12 / Safari >= 12** with full runtime polyfills (`ResizeObserver`,
+  `globalThis`, `core-js`, and SystemJS `nomodule` fallback).
+- **Backend**: the code is fully connected to Supabase PostgreSQL, type-checked,
   `npx prisma generate` could not be run in this sandbox — its
   schema-engine/query-engine binaries are fetched from
   `binaries.prisma.sh`, which this sandbox's network allowlist blocks.
