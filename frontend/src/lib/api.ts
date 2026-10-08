@@ -8,6 +8,46 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+export function apiErrorMessage(err: unknown): string {
+  if (!err) return "Something went wrong. Please try again.";
+  if (typeof err === "string") return err;
+
+  if (typeof err === "object") {
+    const obj = err as any;
+
+    // Axios response body
+    const respData = obj.response?.data;
+    if (respData) {
+      if (typeof respData === "string") return respData;
+      if (typeof respData.error === "string") return respData.error;
+      if (respData.error && typeof respData.error === "object") {
+        if (typeof respData.error.message === "string") return respData.error.message;
+        try {
+          return JSON.stringify(respData.error);
+        } catch {}
+      }
+      if (typeof respData.message === "string") return respData.message;
+      if (Array.isArray(respData.errors) && respData.errors.length > 0) {
+        const first = respData.errors[0];
+        if (typeof first === "string") return first;
+        if (first && typeof first.message === "string") return first.message;
+      }
+    }
+
+    // Direct error object
+    if (obj.error) {
+      if (typeof obj.error === "string") return obj.error;
+      if (typeof obj.error.message === "string") return obj.error.message;
+    }
+
+    if (typeof obj.message === "string" && obj.message && obj.message !== "[object Object]") {
+      return obj.message;
+    }
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
 api.interceptors.response.use(
   (res) => res,
   (error) => {
@@ -18,11 +58,7 @@ api.interceptors.response.use(
         location.href = "/login";
       }
     }
-    const message = error.response?.data?.error || "Something went wrong. Please try again.";
+    const message = apiErrorMessage(error);
     return Promise.reject(new Error(message));
   }
 );
-
-export function apiErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Something went wrong. Please try again.";
-}

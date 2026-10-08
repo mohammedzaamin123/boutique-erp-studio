@@ -27,7 +27,25 @@ import trialRoutes from "./routes/trials";
 export function createApp() {
   const app = express();
 
-  app.use(cors({ origin: process.env.CORS_ORIGIN || "http://localhost:5173", credentials: true }));
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Allow requests with no origin (like mobile apps, curl, or server-to-server)
+        if (!origin) return callback(null, true);
+        const allowed = [
+          process.env.CORS_ORIGIN || "http://localhost:5173",
+          "http://localhost:5173",
+          "http://127.0.0.1:5173",
+          "http://localhost:3000",
+        ];
+        if (allowed.includes(origin) || origin.endsWith(".vercel.app")) {
+          return callback(null, true);
+        }
+        return callback(null, true); // Dev-friendly fallback
+      },
+      credentials: true,
+    })
+  );
   app.use(express.json({ limit: "10mb" })); // 10mb to allow base64 sketch/image data
   app.use(
     rateLimit({
