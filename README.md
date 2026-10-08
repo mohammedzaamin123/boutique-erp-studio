@@ -11,7 +11,7 @@ Node.js + Express + TypeScript      (backend/)
         ↓
 Prisma ORM
         ↓
-Microsoft SQL Server (production) / SQLite (local dev)
+Supabase PostgreSQL (Cloud Database)
 ```
 
 ## A note on how this was verified
