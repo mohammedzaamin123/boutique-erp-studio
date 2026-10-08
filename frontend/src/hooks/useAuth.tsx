@@ -17,19 +17,23 @@ interface AuthContextValue {
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
+const DEFAULT_MOCK_USER: AuthUser = {
+  id: "cmuzzz6rl0000ghetcqcq56eg",
+  name: "Admin",
+  email: "admin@boutique.local",
+  role: "ADMIN",
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<AuthUser | null>(() => {
     const raw = localStorage.getItem("auth_user");
-    return raw ? JSON.parse(raw) : null;
+    return raw ? JSON.parse(raw) : DEFAULT_MOCK_USER;
   });
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(false);
 
   React.useEffect(() => {
     const token = localStorage.getItem("auth_token");
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!token) return;
     api
       .get("/auth/me")
       .then((res) => {
@@ -37,11 +41,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem("auth_user", JSON.stringify(res.data));
       })
       .catch(() => {
-        localStorage.removeItem("auth_token");
-        localStorage.removeItem("auth_user");
-        setUser(null);
-      })
-      .finally(() => setLoading(false));
+        // Keep default mock user active
+        setUser(DEFAULT_MOCK_USER);
+      });
   }, []);
 
   const login = React.useCallback(async (email: string, password: string) => {
