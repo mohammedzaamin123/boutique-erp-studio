@@ -1,0 +1,453 @@
+// ============================================================================
+// Boutique / Tailoring Business Management System -- Prisma Schema
+// SQLite for local dev; change provider to "sqlserver" for production.
+// NOTE: SQLite has no enum support -- all enum fields use String.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// AUTH / USERS
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("ADMIN")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  auditLogs AuditLog[]
+
+  @@index([email])
+}
+
+// ---------------------------------------------------------------------------
+// CUSTOMERS
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id           String   @id @default(cuid())
+  customerCode String   @unique
+  name         String
+  phone        String?
+  email        String?
+  gender       String?
+  customerType String   @default("CLIENT")
+  address      String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders              Order[]
+  measurementProfiles MeasurementProfile[]
+
+  @@index([name])
+  @@index([phone])
+}
+
+// ---------------------------------------------------------------------------
+// ORDERS
+// ---------------------------------------------------------------------------
+
+model Order {
+  id            String    @id @default(cuid())
+  orderNumber   String    @unique
+  billNumber    String?   @unique
+  orderDate     DateTime  @default(now())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  gender        String?
+  handworkNotes String?
+  trialDate     DateTime?
+  deliveryDate  DateTime?
+  status        String    @default("PENDING")
+  billAmount    Decimal   @default(0)
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  deletedBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  items          OrderItem[]
+  payments       Payment[]
+  expenses       OrderExpense[]
+  design         OrderDesign?
+  productionLogs ProductionLog[]
+  trials         Trial[]
+
+  @@index([orderNumber])
+  @@index([customerId])
+  @@index([orderDate])
+  @@index([deliveryDate])
+  @@index([status])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemName    String
+  description String?
+  quantity    Decimal @default(1)
+  rate        Decimal @default(0)
+  amount      Decimal @default(0)
+
+  @@index([orderId])
+  @@index([itemName])
+}
+
+// ---------------------------------------------------------------------------
+// PAYMENTS
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id          String    @id @default(cuid())
+  orderId     String
+  order       Order     @relation(fields: [orderId], references: [id])
+  paymentDate DateTime  @default(now())
+  amount      Decimal
+  mode        String
+  reference   String?
+  notes       String?
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+  deletedBy   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([orderId])
+  @@index([paymentDate])
+}
+
+// ---------------------------------------------------------------------------
+// EXPENSES
+// ---------------------------------------------------------------------------
+
+model Expense {
+  id          String    @id @default(cuid())
+  expenseDate DateTime  @default(now())
+  expenseType String
+  category    String
+  description String?
+  amount      Decimal
+  mode        String
+  notes       String?
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+  deletedBy   String?
+  createdAt   DateTime  @default(now())
+
+  orderExpense OrderExpense?
+
+  @@index([expenseDate])
+  @@index([category])
+  @@index([expenseType])
+}
+
+model OrderExpense {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id])
+  expenseId String  @unique
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// STAFF
+// ---------------------------------------------------------------------------
+
+model Staff {
+  id            String    @id @default(cuid())
+  staffCode     String    @unique
+  name          String
+  phone         String?
+  address       String?
+  joiningDate   DateTime  @default(now())
+  payType       String
+  monthlySalary Decimal?
+  status        String    @default("ACTIVE")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  rates      StaffRate[]
+  production ProductionEntry[]
+  advances   StaffAdvance[]
+  payrolls   PayrollItem[]
+  attendance Attendance[]
+
+  @@index([name])
+}
+
+model StaffRate {
+  id       String  @id @default(cuid())
+  staffId  String
+  staff    Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  itemName String
+  rate     Decimal
+
+  @@unique([staffId, itemName])
+  @@index([staffId])
+}
+
+// ---------------------------------------------------------------------------
+// PRODUCTION (tailor piece-rate entries)
+// ---------------------------------------------------------------------------
+
+model ProductionEntry {
+  id            String    @id @default(cuid())
+  entryDate     DateTime  @default(now())
+  staffId       String
+  staff         Staff     @relation(fields: [staffId], references: [id])
+  itemName      String
+  pieceRate     Decimal
+  quantity      Decimal
+  earning       Decimal
+  status        String    @default("UNCONFIRMED")
+  signatureData String?
+  signedAt      DateTime?
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  deletedBy     String?
+  createdAt     DateTime  @default(now())
+
+  payrollItemId String?
+  payrollItem   PayrollItem? @relation("productionToPayrollItem", fields: [payrollItemId], references: [id])
+
+  @@index([entryDate])
+  @@index([staffId])
+  @@index([itemName])
+}
+
+// ---------------------------------------------------------------------------
+// ATTENDANCE
+// ---------------------------------------------------------------------------
+
+model Attendance {
+  id             String   @id @default(cuid())
+  staffId        String
+  staff          Staff    @relation(fields: [staffId], references: [id])
+  attendanceDate DateTime
+  present        Boolean  @default(true)
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@unique([staffId, attendanceDate])
+  @@index([staffId])
+  @@index([attendanceDate])
+}
+
+// ---------------------------------------------------------------------------
+// STAFF ADVANCES
+// ---------------------------------------------------------------------------
+
+model StaffAdvance {
+  id            String    @id @default(cuid())
+  staffId       String
+  staff         Staff     @relation(fields: [staffId], references: [id])
+  advanceDate   DateTime  @default(now())
+  amount        Decimal
+  mode          String
+  notes         String?
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  deletedBy     String?
+  createdAt     DateTime  @default(now())
+
+  payrollItemId String?
+  payrollItem   PayrollItem? @relation("advanceToPayrollItem", fields: [payrollItemId], references: [id])
+
+  @@index([staffId])
+  @@index([advanceDate])
+}
+
+// ---------------------------------------------------------------------------
+// PAYROLL
+// ---------------------------------------------------------------------------
+
+model Payroll {
+  id          String   @id @default(cuid())
+  periodLabel String
+  periodStart DateTime
+  periodEnd   DateTime
+  createdAt   DateTime @default(now())
+
+  items PayrollItem[]
+
+  @@index([periodStart, periodEnd])
+}
+
+model PayrollItem {
+  id               String    @id @default(cuid())
+  payrollId        String
+  payroll          Payroll   @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  staffId          String
+  staff            Staff     @relation(fields: [staffId], references: [id])
+  payType          String
+  baseRateOrSalary Decimal
+  workingDays      Int?
+  attendanceDays   Int?
+  grossEarnings    Decimal
+  advanceTotal     Decimal   @default(0)
+  finalPayable     Decimal
+  finalPayoutDate  DateTime?
+  paymentMode      String?
+  paymentReference String?
+  status           String    @default("PENDING")
+  notes            String?
+  createdAt        DateTime  @default(now())
+
+  productionEntries ProductionEntry[] @relation("productionToPayrollItem")
+  advancesApplied   StaffAdvance[]    @relation("advanceToPayrollItem")
+
+  @@unique([payrollId, staffId])
+  @@index([staffId])
+}
+
+// ---------------------------------------------------------------------------
+// SETTINGS
+// ---------------------------------------------------------------------------
+
+model BusinessSettings {
+  id              String  @id @default("default")
+  businessName    String  @default("My Boutique")
+  logoUrl         String?
+  address         String?
+  phone           String?
+  email           String?
+  currency        String  @default("INR")
+  dateFormat      String  @default("DD/MM/YYYY")
+  orderPrefix     String  @default("ORD")
+  billPrefix      String  @default("BILL")
+  staffPrefix     String  @default("STAFF")
+  customerPrefix  String  @default("CUST")
+  lastOrderSeq    Int     @default(0)
+  lastBillSeq     Int     @default(0)
+  lastStaffSeq    Int     @default(0)
+  lastCustomerSeq Int     @default(0)
+}
+
+// ---------------------------------------------------------------------------
+// AUDIT LOG
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+// ===========================================================================
+// DESIGN STUDIO -- New models for the boutique design workflow
+// ===========================================================================
+
+// Design configuration snapshot for an order
+// Stored as JSON strings (SQLite has no native JSON type)
+model OrderDesign {
+  id               String    @id @default(cuid())
+  orderId          String    @unique
+  order            Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  garmentType      String    // BLOUSE, GOWN, DRESS, SHIRT, KURTA, etc.
+  garmentLabel     String?   // user-defined label e.g. "Wedding Blouse"
+  config           String    // JSON: {neck, sleeve, back, closure, lining, liningColor, padding, canCan, fit, fabric, primaryColor, borderColor, threadColor, pattern}
+  measurements     String?   // JSON snapshot: {bust: 36, waist: 30, ...}
+  measurementUnit  String    @default("cm")
+  handwork         String?   // JSON array of handwork selections
+  embroidery       String?   // JSON array of embroidery selections
+  sketchData       String?   // JSON canvas data for free-hand sketch
+  referenceImages  String?   // JSON array of uploaded image references (base64 or URLs)
+  specialNotes     String?
+  versionNumber    Int       @default(1)
+  isFinal          Boolean   @default(false)
+  customerApproved Boolean   @default(false)
+  approvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+// Historical measurement snapshots per customer (never overwritten)
+model MeasurementProfile {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id])
+  garmentType String
+  label       String   @default("Measurements")
+  values      String   // JSON {bust: 36, waist: 30, shoulder: 14, ...}
+  unit        String   @default("cm")
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+  @@index([garmentType])
+}
+
+// Production timeline stages for an order
+model ProductionLog {
+  id        String    @id @default(cuid())
+  orderId   String
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  stage     String    // DESIGN_CONFIRMED | FABRIC_RECEIVED | CUTTING | STITCHING | HANDWORK | FINISHING | TRIAL_READY | ALTERATION | QC | READY | DELIVERED
+  status    String    @default("PENDING") // PENDING | IN_PROGRESS | DONE | SKIPPED
+  notes     String?
+  updatedBy String?
+  stageDate DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([orderId, stage])
+  @@index([orderId])
+}
+
+// Trials (fitting sessions with the customer)
+model Trial {
+  id              String    @id @default(cuid())
+  orderId         String
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  trialNumber     Int       @default(1)
+  scheduledDate   DateTime?
+  conductedDate   DateTime?
+  status          String    @default("SCHEDULED") // SCHEDULED | DONE | CANCELLED
+  fitNotes        String?   // JSON: {shoulder: "Good", bust: "Tight +1 inch", ...}
+  alterationNotes String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  alterations Alteration[]
+
+  @@index([orderId])
+}
+
+// Specific alteration tasks arising from a trial
+model Alteration {
+  id          String    @id @default(cuid())
+  trialId     String
+  trial       Trial     @relation(fields: [trialId], references: [id], onDelete: Cascade)
+  description String
+  measurement String?   // which measurement is affected e.g. "bust"
+  change      String?   // e.g. "+1 inch", "reduce 0.5 cm"
+  status      String    @default("PENDING") // PENDING | DONE
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([trialId])
+}

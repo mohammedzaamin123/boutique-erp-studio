@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 100%;
+  --surface: 220 20% 98%;
+  --foreground: 222 20% 11%;
+  --muted: 220 16% 95%;
+  --muted-foreground: 220 9% 46%;
+  --border: 220 14% 91%;
+  --primary: 222 20% 11%;
+  --primary-foreground: 0 0% 100%;
+  --success: 152 60% 36%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 0 0% 100%;
+  --danger: 4 78% 52%;
+  --danger-foreground: 0 0% 100%;
+  --info: 214 90% 52%;
+  --info-foreground: 0 0% 100%;
+}
+
+.dark {
+  --background: 222 24% 8%;
+  --surface: 222 22% 11%;
+  --foreground: 210 20% 96%;
+  --muted: 222 18% 15%;
+  --muted-foreground: 218 10% 62%;
+  --border: 222 16% 18%;
+  --primary: 210 20% 96%;
+  --primary-foreground: 222 24% 10%;
+  --success: 152 50% 46%;
+  --success-foreground: 222 24% 8%;
+  --warning: 38 85% 55%;
+  --warning-foreground: 222 24% 8%;
+  --danger: 4 72% 58%;
+  --danger-foreground: 222 24% 8%;
+  --info: 214 80% 62%;
+  --info-foreground: 222 24% 8%;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Financial figures should feel weighty and precise */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-ring {
+  outline: none;
+}
+.focus-ring:focus-visible {
+  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--foreground) / 0.25);
+}
