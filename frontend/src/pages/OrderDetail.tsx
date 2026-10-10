@@ -20,6 +20,9 @@ import {
   User,
   Activity,
   Layers,
+  Box,
+  Save,
+  RotateCcw,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,16 +34,30 @@ import { Skeleton } from "@/components/ui/chart-card";
 import { api, apiErrorMessage } from "@/lib/api";
 import { cn, formatCurrency, formatDate, label } from "@/lib/utils";
 import type { OrderDetail } from "@/types";
+import DressStudio3D, { type DressConfig3D } from "@/components/DressStudio3D";
 
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = React.useState<"DESIGN" | "PRODUCTION" | "TRIALS" | "FINANCIALS">("DESIGN");
+  const [activeTab, setActiveTab] = React.useState<"DESIGN" | "3D_STUDIO" | "PRODUCTION" | "TRIALS" | "FINANCIALS">("DESIGN");
   const [paymentModalOpen, setPaymentModalOpen] = React.useState(false);
   const [expenseModalOpen, setExpenseModalOpen] = React.useState(false);
   const [newTrialModalOpen, setNewTrialModalOpen] = React.useState(false);
   const [newAlterationTrialId, setNewAlterationTrialId] = React.useState<string | null>(null);
+
+  // 3D Studio state
+  const DEFAULT_3D_CONFIG: DressConfig3D = {
+    neckline: "round",
+    sleeve: "sleeveless",
+    skirtShape: "a-line",
+    primaryColor: "#8B0000",
+    secondaryColor: "#c9a84c",
+    embellishment: "none",
+    length: "maxi",
+  };
+  const [dressConfig3D, setDressConfig3D] = React.useState<DressConfig3D>(DEFAULT_3D_CONFIG);
+  const [studio3DSaved, setStudio3DSaved] = React.useState(false);
 
   // 1. Order details
   const { data: order, isLoading } = useQuery({
@@ -197,51 +214,160 @@ export default function OrderDetailPage() {
           type="button"
           onClick={() => setActiveTab("DESIGN")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all",
+            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap",
             activeTab === "DESIGN"
               ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          <Sparkles className="h-4 w-4" /> Design Studio Specs & Sketch
+          <Sparkles className="h-4 w-4" /> Design Specs
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("3D_STUDIO")}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap relative",
+            activeTab === "3D_STUDIO"
+              ? "bg-gradient-to-r from-violet-600 to-purple-700 text-white shadow-lg shadow-violet-500/30"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          )}
+        >
+          <Box className="h-4 w-4" />
+          3D Dress Studio
+          <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse border border-background" />
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("PRODUCTION")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all",
+            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap",
             activeTab === "PRODUCTION"
               ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          <Activity className="h-4 w-4" /> Production Pipeline Stages
+          <Activity className="h-4 w-4" /> Production Pipeline
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("TRIALS")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all",
+            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap",
             activeTab === "TRIALS"
               ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          <Clock className="h-4 w-4" /> Fittings, Trials & Alterations ({trials?.length || 0})
+          <Clock className="h-4 w-4" /> Fittings & Trials ({trials?.length || 0})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("FINANCIALS")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all",
+            "flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap",
             activeTab === "FINANCIALS"
               ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          <Layers className="h-4 w-4" /> Payments, Items & Expenses
+          <Layers className="h-4 w-4" /> Payments & Expenses
         </button>
       </div>
+
+      {/* ================================================================= */}
+      {/* TAB: 3D DRESS STUDIO                                               */}
+      {/* ================================================================= */}
+      {activeTab === "3D_STUDIO" && (
+        <div className="space-y-4 animate-fade-in">
+          {/* Header bar */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-foreground flex items-center gap-2">
+                <span className="inline-flex h-7 w-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-700 items-center justify-center">
+                  <Box className="h-4 w-4 text-white" />
+                </span>
+                3D Dress Designer Studio
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Design the customer's dress in 3D — choose silhouette, fabric & embellishments. Saved to this order.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs"
+                onClick={() => {
+                  setDressConfig3D(DEFAULT_3D_CONFIG);
+                  setStudio3DSaved(false);
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset
+              </Button>
+              <Button
+                size="sm"
+                className="text-xs bg-gradient-to-r from-violet-600 to-purple-700 hover:from-violet-700 hover:to-purple-800 text-white border-0 shadow-md shadow-violet-500/25"
+                onClick={() => {
+                  // Save config as part of the order design notes
+                  // We store it in the handworkNotes field as JSON for now
+                  api.patch(`/orders/${id}`, {
+                    handworkNotes: JSON.stringify({ _3dStudio: dressConfig3D, ...(() => {
+                      try { return JSON.parse(order?.handworkNotes || '{}'); } catch { return {}; }
+                    })() })
+                  }).then(() => {
+                    queryClient.invalidateQueries({ queryKey: ["order", id] });
+                    setStudio3DSaved(true);
+                    setTimeout(() => setStudio3DSaved(false), 3000);
+                  }).catch(() => {});
+                }}
+              >
+                {studio3DSaved ? (
+                  <><Check className="h-3.5 w-3.5 mr-1" /> Saved!</>
+                ) : (
+                  <><Save className="h-3.5 w-3.5 mr-1" /> Save to Order</>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          {/* Load from existing design if available */}
+          {design?.config && (
+            <div className="flex items-center gap-3 rounded-xl border border-violet-500/25 bg-violet-500/5 px-4 py-2.5">
+              <Sparkles className="h-4 w-4 text-violet-400 shrink-0" />
+              <p className="text-xs text-muted-foreground flex-1">
+                This order has Design Studio specs. You can sync them to the 3D model:
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs border-violet-500/40 text-violet-600 hover:bg-violet-500/10"
+                onClick={() => {
+                  setDressConfig3D((prev) => ({
+                    ...prev,
+                    primaryColor: design.config?.primaryColor || prev.primaryColor,
+                    secondaryColor: design.config?.borderColor || design.config?.threadColor || prev.secondaryColor,
+                    neckline: (design.config?.neck?.toLowerCase().replace(' ', '-') as DressConfig3D['neckline']) || prev.neckline,
+                    sleeve: (design.config?.sleeve?.toLowerCase().replace(' ', '-') as DressConfig3D['sleeve']) || prev.sleeve,
+                  }));
+                }}
+              >
+                Sync from Specs
+              </Button>
+            </div>
+          )}
+
+          {/* The 3D Studio itself */}
+          <DressStudio3D
+            config={dressConfig3D}
+            onChange={setDressConfig3D}
+          />
+
+          {/* Tip */}
+          <p className="text-[11px] text-muted-foreground text-center">
+            💡 Tip: Use <strong>Drag</strong> to orbit, <strong>Scroll</strong> to zoom, <strong>Right-click drag</strong> to pan the dress model.
+          </p>
+        </div>
+      )}
 
       {/* =================================================================== */}
       {/* TAB 1: DESIGN STUDIO SPECS */}

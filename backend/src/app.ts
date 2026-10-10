@@ -32,12 +32,14 @@ export function createApp() {
       origin: (origin, callback) => {
         // Allow requests with no origin (like mobile apps, curl, or server-to-server)
         if (!origin) return callback(null, true);
+        const corsOrigin = process.env.CORS_ORIGIN || "";
         const allowed = [
-          process.env.CORS_ORIGIN || "http://localhost:5173",
+          corsOrigin,
           "http://localhost:5173",
           "http://127.0.0.1:5173",
           "http://localhost:3000",
-        ];
+        ].filter(Boolean);
+        // Allow any *.vercel.app domain (covers preview deployments too)
         if (allowed.includes(origin) || origin.endsWith(".vercel.app")) {
           return callback(null, true);
         }
