@@ -19,7 +19,12 @@ if (typeof window !== "undefined") {
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 2 * 60_000,   // Instant tab/page switching for 2 minutes
+      gcTime: 10 * 60_000,     // Keep cached data in memory for 10 minutes
+    },
   },
 });
 

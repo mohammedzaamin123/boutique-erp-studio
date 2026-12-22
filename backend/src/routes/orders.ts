@@ -79,7 +79,18 @@ router.get(
     const [orders, total] = await Promise.all([
       prisma.order.findMany({
         where,
-        include: { customer: true, payments: { where: { isDeleted: false } } },
+        select: {
+          id: true,
+          orderNumber: true,
+          orderDate: true,
+          gender: true,
+          billAmount: true,
+          trialDate: true,
+          deliveryDate: true,
+          status: true,
+          customer: { select: { id: true, name: true } },
+          payments: { where: { isDeleted: false }, select: { amount: true } },
+        },
         orderBy: { [sortBy]: sortDir === "asc" ? "asc" : "desc" },
         take,
         skip,

@@ -18,7 +18,7 @@ router.get(
     const { start: prevStart, end: prevEnd } = previousRange(start, end);
 
     async function totalsFor(rangeStart: Date, rangeEnd: Date) {
-      const [payments, expenses, orders, ordersBilled] = await Promise.all([
+      const [payments, expenses, orders] = await Promise.all([
         prisma.payment.aggregate({
           where: { isDeleted: false, paymentDate: { gte: rangeStart, lte: rangeEnd } },
           _sum: { amount: true },
@@ -31,15 +31,11 @@ router.get(
           where: { isDeleted: false, orderDate: { gte: rangeStart, lte: rangeEnd } },
           select: { status: true, billAmount: true },
         }),
-        prisma.order.aggregate({
-          where: { isDeleted: false, orderDate: { gte: rangeStart, lte: rangeEnd } },
-          _sum: { billAmount: true },
-        }),
       ]);
 
       const collected = Number(payments._sum.amount ?? 0);
       const totalExpenses = Number(expenses._sum.amount ?? 0);
-      const billing = Number(ordersBilled._sum.billAmount ?? 0);
+      const billing = orders.reduce((s, o) => s + Number(o.billAmount), 0);
       const pending = orders.filter((o) => o.status === "PENDING" || o.status === "IN_PROGRESS" || o.status === "READY").length;
       const delivered = orders.filter((o) => o.status === "DELIVERED").length;
 
@@ -54,19 +50,18 @@ router.get(
       };
     }
 
-    const [current, previous] = await Promise.all([totalsFor(start, end), totalsFor(prevStart, prevEnd)]);
+    // Run period totals AND business-wide outstanding balance aggregates in one parallel batch
+    const [current, previous, allBilled, allPaid] = await Promise.all([
+      totalsFor(start, end),
+      totalsFor(prevStart, prevEnd),
+      prisma.order.aggregate({ where: { isDeleted: false }, _sum: { billAmount: true } }),
+      prisma.payment.aggregate({
+        where: { isDeleted: false, order: { isDeleted: false } },
+        _sum: { amount: true },
+      }),
+    ]);
 
-    // Outstanding balance is business-wide (not period-scoped): every order's
-    // bill amount less everything paid against it, computed in plain JS so
-    // the query stays portable between SQLite (dev) and SQL Server (prod).
-    const allOrders = await prisma.order.findMany({
-      where: { isDeleted: false },
-      select: { billAmount: true, payments: { where: { isDeleted: false }, select: { amount: true } } },
-    });
-    const outstandingBalance = allOrders.reduce((sum, o) => {
-      const paid = o.payments.reduce((s, p) => s + Number(p.amount), 0);
-      return sum + (Number(o.billAmount) - paid);
-    }, 0);
+    const outstandingBalance = Number(allBilled._sum.billAmount ?? 0) - Number(allPaid._sum.amount ?? 0);
 
     res.json({
       range: { start, end },
@@ -89,19 +84,40 @@ router.get(
   asyncHandler(async (req, res) => {
     const { start, end } = getRangeFromQuery(req);
 
-    const [payments, expenses, orders, production, staffList, jobItems] = await Promise.all([
-      prisma.payment.findMany({ where: { isDeleted: false, paymentDate: { gte: start, lte: end } } }),
-      prisma.expense.findMany({ where: { isDeleted: false, expenseDate: { gte: start, lte: end } } }),
+    const [payments, expenses, orders, production, staffList] = await Promise.all([
+      prisma.payment.findMany({
+        where: { isDeleted: false, paymentDate: { gte: start, lte: end } },
+        select: { paymentDate: true, amount: true, mode: true },
+      }),
+      prisma.expense.findMany({
+        where: { isDeleted: false, expenseDate: { gte: start, lte: end } },
+        select: { expenseDate: true, amount: true, category: true, mode: true },
+      }),
       prisma.order.findMany({
         where: { isDeleted: false, orderDate: { gte: start, lte: end } },
-        include: { items: true },
+        select: {
+          orderDate: true,
+          status: true,
+          billAmount: true,
+          customerId: true,
+          items: { select: { itemName: true, amount: true, quantity: true } },
+        },
       }),
       prisma.productionEntry.findMany({
         where: { isDeleted: false, entryDate: { gte: start, lte: end } },
-        include: { staff: true },
+        select: {
+          entryDate: true,
+          quantity: true,
+          earning: true,
+          staffId: true,
+          itemName: true,
+          staff: { select: { name: true } },
+        },
       }),
-      prisma.staff.findMany({ where: { status: "ACTIVE" } }),
-      undefined,
+      prisma.staff.findMany({
+        where: { status: "ACTIVE" },
+        select: { id: true, name: true, payType: true },
+      }),
     ]);
 
     const byDay = <T,>(rows: T[], dateOf: (r: T) => Date, valueOf: (r: T) => number) => {
