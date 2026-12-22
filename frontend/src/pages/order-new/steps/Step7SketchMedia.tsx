@@ -240,11 +240,13 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
               });
             }}
             shareSummary={shareSummary}
+            garmentType={state.garmentType}
             garmentLabel={state.garmentLabel || state.garmentType}
             fabricLabel={state.fabric}
             occasionLabel={state.occasion}
             gender={state.gender}
             backStyle={state.back}
+            closureStyle={state.closure}
             handworkList={state.handwork}
           />
           {state.renderImage3D && (
