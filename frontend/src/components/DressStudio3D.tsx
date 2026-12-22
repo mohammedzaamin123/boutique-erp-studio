@@ -33,6 +33,12 @@ interface DressStudio3DProps {
   readOnly?: boolean;
   onSaveRender?: (dataUrl: string) => void;
   shareSummary?: string;
+  garmentLabel?: string;
+  fabricLabel?: string;
+  occasionLabel?: string;
+  gender?: string;
+  backStyle?: string;
+  handworkList?: string[];
 }
 
 // ─── Procedural PBR Fabric Texture Generator ───────────────────────────────
@@ -165,7 +171,20 @@ export default function DressStudio3D({
   readOnly = false,
   onSaveRender,
   shareSummary,
+  garmentLabel,
+  fabricLabel,
+  occasionLabel,
+  gender,
+  backStyle,
+  handworkList,
 }: DressStudio3DProps) {
+  const [studioMode, setStudioMode] = React.useState<"AI_MODEL" | "3D_VIEW">("AI_MODEL");
+  const [aiAngle, setAiAngle] = React.useState<"front full body" | "back view" | "upper body close-up">("front full body");
+  const [aiSeed, setAiSeed] = React.useState<number>(() => Math.floor(Math.random() * 999999));
+  const [aiImageUrl, setAiImageUrl] = React.useState<string>("");
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiError, setAiError] = React.useState("");
+  const [customAiNote, setCustomAiNote] = React.useState("");
   const mountRef = React.useRef<HTMLDivElement | null>(null);
   const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = React.useRef<THREE.Scene | null>(null);
@@ -182,10 +201,55 @@ export default function DressStudio3D({
   const [savedNotice, setSavedNotice] = React.useState(false);
   const [copiedPrompt, setCopiedPrompt] = React.useState(false);
 
-  // Build fashion photography prompt for external AI tools too
+  // Build detailed photorealistic fashion photography prompt
   const aiFashionPrompt = React.useMemo(() => {
-    return `High-resolution studio fashion photography of a real Indian boutique model wearing a custom-tailored outfit with a ${config.neckline} neckline, ${config.sleeve.replace("-", " ")} sleeves, ${config.skirtShape.replace("-", " ")} silhouette, ${config.length} length. Main fabric color ${config.primaryColor} with ${config.secondaryColor} border trim and ${config.embellishment === "none" ? "clean tailored finish" : config.embellishment + " handwork"}. Soft editorial studio lighting, clean cream backdrop, photorealistic fabric drape, sharp details, 8k.`;
-  }, [config]);
+    const modelDesc = gender === "MALE" ? "real Indian male fashion model" : "real Indian female fashion model";
+    const garmentDesc = garmentLabel || "custom-tailored boutique outfit";
+    const fabricDesc = fabricLabel ? `made of ${fabricLabel}` : "made of luxury silk fabric";
+    const workDesc =
+      handworkList && handworkList.length > 0
+        ? `with intricate ${handworkList.join(", ")} handwork`
+        : config.embellishment === "none"
+        ? "with clean tailored finish"
+        : `with detailed ${config.embellishment} work`;
+    const backDesc = backStyle ? `, ${backStyle} back design` : "";
+    const occasionDesc = occasionLabel ? `, styled for ${occasionLabel}` : "";
+    const extraDesc = customAiNote.trim() ? `, ${customAiNote.trim()}` : "";
+
+    return `Editorial studio fashion photograph, ${aiAngle}, of a ${modelDesc} wearing a real ${garmentDesc} ${fabricDesc}, featuring a ${config.neckline} neckline, ${config.sleeve.replace("-", " ")} sleeves${backDesc}, ${config.skirtShape.replace("-", " ")} silhouette, ${config.length} length. Main color ${config.primaryColor} with ${config.secondaryColor} border trim, ${workDesc}${occasionDesc}${extraDesc}. Realistic natural fabric folds and texture, soft warm boutique studio lighting, clean minimal cream background, sharp focus, photorealistic, high resolution.`;
+  }, [config, aiAngle, gender, garmentLabel, fabricLabel, occasionLabel, backStyle, handworkList, customAiNote]);
+
+  const handleGenerateAiModel = () => {
+    const nextSeed = Math.floor(Math.random() * 999999);
+    setAiSeed(nextSeed);
+    setAiLoading(true);
+    setAiError("");
+    const encoded = encodeURIComponent(aiFashionPrompt);
+    const url = `https://image.pollinations.ai/prompt/${encoded}?width=768&height=1024&seed=${nextSeed}&nologo=true&model=flux`;
+    setAiImageUrl(url);
+  };
+
+  const handleSaveAiImage = async () => {
+    if (!aiImageUrl || !onSaveRender) return;
+    try {
+      const res = await fetch(aiImageUrl);
+      const blob = await res.blob();
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          onSaveRender(reader.result);
+          setSavedNotice(true);
+          setTimeout(() => setSavedNotice(false), 2500);
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch {
+      // Fallback: save URL directly
+      onSaveRender(aiImageUrl);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    }
+  };
 
   // Apply custom fabric color/texture to clothing meshes on Michelle.glb
   const applyGarmentStyling = React.useCallback((cfg: DressConfig3D) => {
@@ -518,9 +582,116 @@ export default function DressStudio3D({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      {/* 3D Viewport */}
+    <div className="space-y-4">
+      {/* Dual-Mode Switcher */}
+      <div className="flex flex-wrap items-center gap-2 p-1 bg-muted/60 rounded-xl w-fit border border-border/70">
+        <button
+          type="button"
+          onClick={() => setStudioMode("AI_MODEL")}
+          className={cn(
+            "px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5",
+            studioMode === "AI_MODEL"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" /> Real-Life AI Model Photo (Best)
+        </button>
+        <button
+          type="button"
+          onClick={() => setStudioMode("3D_VIEW")}
+          className={cn(
+            "px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5",
+            studioMode === "3D_VIEW"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <RotateCw className="h-3.5 w-3.5" /> Interactive 3D Model
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* Left Viewport: AI Model Photo OR 3D GLB View */}
       <div className="lg:col-span-2 flex flex-col gap-2.5">
+        {studioMode === "AI_MODEL" ? (
+          <div className="space-y-2.5">
+            <div className="relative rounded-2xl overflow-hidden border border-border/80 shadow-sm bg-[#f3efe9] min-h-[440px] sm:min-h-[500px] flex items-center justify-center">
+              {aiImageUrl ? (
+                <>
+                  <img
+                    key={aiSeed}
+                    src={aiImageUrl}
+                    alt="AI Real Model Design Preview"
+                    onLoad={() => setAiLoading(false)}
+                    onError={() => {
+                      setAiLoading(false);
+                      setAiError("Image service is busy right now. Click Generate again.");
+                    }}
+                    className={cn(
+                      "w-full h-[460px] sm:h-[520px] object-contain bg-[#f3efe9] transition-opacity",
+                      aiLoading ? "opacity-30" : "opacity-100"
+                    )}
+                  />
+                  {aiLoading && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-neutral-800 bg-[#f3efe9]/70 backdrop-blur-sm">
+                      <RotateCw className="h-6 w-6 animate-spin text-primary" />
+                      Generating real-life model photo…
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-center px-6 py-10 space-y-3 max-w-md">
+                  <Sparkles className="h-10 w-10 text-primary mx-auto opacity-80" />
+                  <h4 className="text-base font-bold text-foreground">
+                    Generate a Real-Life Model Photo
+                  </h4>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Creates a realistic studio photo of a real model wearing your exact custom outfit — with your chosen neckline, sleeve, back, fabric, color, border & handwork.
+                  </p>
+                  <Button type="button" onClick={handleGenerateAiModel} className="gap-2">
+                    <Sparkles className="h-4 w-4" /> Generate Real Model Photo
+                  </Button>
+                </div>
+              )}
+
+              {aiError && (
+                <div className="absolute bottom-3 left-3 right-3 rounded-xl bg-destructive/90 text-white text-xs px-3 py-2 text-center">
+                  {aiError}
+                </div>
+              )}
+            </div>
+
+            {/* Angle + Custom detail + Generate bar */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(["front full body", "back view", "upper body close-up"] as const).map((ang) => (
+                <button
+                  key={ang}
+                  type="button"
+                  onClick={() => setAiAngle(ang)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-lg border text-[11px] font-semibold capitalize",
+                    aiAngle === ang
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/70 bg-background hover:bg-muted"
+                  )}
+                >
+                  {ang}
+                </button>
+              ))}
+              <input
+                type="text"
+                placeholder="Extra detail (e.g. gold potli buttons, floral lace border)..."
+                value={customAiNote}
+                onChange={(e) => setCustomAiNote(e.target.value)}
+                className="flex-1 min-w-[200px] h-8 px-3 rounded-lg border border-border bg-background text-xs"
+              />
+              <Button type="button" size="sm" onClick={handleGenerateAiModel} className="gap-1.5 text-xs">
+                <Sparkles className="h-3.5 w-3.5" /> {aiImageUrl ? "Regenerate" : "Generate"}
+              </Button>
+            </div>
+          </div>
+        ) : (
         <div className="relative rounded-2xl overflow-hidden border border-border/80 shadow-sm bg-[#f3efe9]">
           <div ref={mountRef} className="w-full h-[440px] sm:h-[500px] cursor-grab active:cursor-grabbing" />
 
@@ -551,6 +722,7 @@ export default function DressStudio3D({
             {autoRotate ? "Pause" : "Spin"}
           </button>
         </div>
+        )}
 
         {/* Action Bar */}
         <div className="flex flex-wrap items-center gap-2">
@@ -558,7 +730,8 @@ export default function DressStudio3D({
             <Button
               type="button"
               size="sm"
-              onClick={handleSaveToOrder}
+              onClick={studioMode === "AI_MODEL" ? handleSaveAiImage : handleSaveToOrder}
+              disabled={studioMode === "AI_MODEL" && !aiImageUrl}
               className={cn("gap-1.5 text-xs", savedNotice && "bg-emerald-600 hover:bg-emerald-700")}
             >
               {savedNotice ? (
@@ -567,12 +740,29 @@ export default function DressStudio3D({
                 </>
               ) : (
                 <>
-                  <BookmarkPlus className="h-3.5 w-3.5" /> Save Render to Order
+                  <BookmarkPlus className="h-3.5 w-3.5" /> Save to Order
                 </>
               )}
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={handleDownload} className="gap-1.5 text-xs">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={
+              studioMode === "AI_MODEL"
+                ? () => {
+                    if (!aiImageUrl) return;
+                    const a = document.createElement("a");
+                    a.href = aiImageUrl;
+                    a.download = `boutique-real-model-${Date.now()}.png`;
+                    a.target = "_blank";
+                    a.click();
+                  }
+                : handleDownload
+            }
+            className="gap-1.5 text-xs"
+          >
             <Download className="h-3.5 w-3.5" /> Download PNG
           </Button>
           <Button
@@ -592,7 +782,7 @@ export default function DressStudio3D({
             className="gap-1.5 text-xs ml-auto"
           >
             {copiedPrompt ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-            {copiedPrompt ? "Prompt Copied!" : "Copy AI Photo Prompt"}
+            {copiedPrompt ? "Prompt Copied!" : "Copy AI Prompt"}
           </Button>
         </div>
       </div>
@@ -698,6 +888,7 @@ export default function DressStudio3D({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

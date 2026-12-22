@@ -240,6 +240,12 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
               });
             }}
             shareSummary={shareSummary}
+            garmentLabel={state.garmentLabel || state.garmentType}
+            fabricLabel={state.fabric}
+            occasionLabel={state.occasion}
+            gender={state.gender}
+            backStyle={state.back}
+            handworkList={state.handwork}
           />
           {state.renderImage3D && (
             <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
