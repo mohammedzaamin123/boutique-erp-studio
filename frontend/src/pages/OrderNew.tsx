@@ -102,7 +102,8 @@ export default function OrderNewPage() {
 
     try {
       const totalPrice = computeTotalPrice(state);
-      const advanceAmount = Number(state.initialPaymentAmount) || 0;
+      const advanceAmount =
+        state.paymentTiming === "ADVANCE" ? Number(state.initialPaymentAmount) || 0 : 0;
 
       // 1. Create Order
       const orderPayload = {
@@ -115,8 +116,8 @@ export default function OrderNewPage() {
         status: "PENDING",
         items: [
           {
-            itemName: state.garmentLabel || state.garmentType,
-            description: `${state.fabric} · ${state.neck} Neck · ${state.sleeve} Sleeve · ${state.occasion}`,
+            itemName: state.garmentLabel || state.garmentType || "Custom Garment",
+            description: [state.fabric, state.neck, state.sleeve, state.occasion].filter(Boolean).join(" · ") || undefined,
             quantity: 1,
             rate: totalPrice,
           },
@@ -133,10 +134,10 @@ export default function OrderNewPage() {
       const orderRes = await api.post("/orders", orderPayload);
       const newOrder = orderRes.data;
 
-      // 2. Attach Full Design Studio Configuration
+      // 2. Attach Full Design Studio Configuration (including cloth, lace, button & 3D render photos)
       try {
         await api.post(`/orders/${newOrder.id}/design`, {
-          garmentType: state.garmentType,
+          garmentType: state.garmentType || state.garmentLabel || "CUSTOM",
           garmentLabel: state.garmentLabel || undefined,
           config: {
             neck: state.neck,
@@ -158,6 +159,11 @@ export default function OrderNewPage() {
             pattern: state.pattern,
             occasion: state.occasion,
             priority: state.priority,
+            paymentTiming: state.paymentTiming,
+            clothImage: state.clothImage || undefined,
+            laceImage: state.laceImage || undefined,
+            buttonImage: state.buttonImage || undefined,
+            renderImage3D: state.renderImage3D || undefined,
           },
           measurements: state.measurements,
           measurementUnit: state.measurementUnit,

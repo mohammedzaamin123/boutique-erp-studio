@@ -4,7 +4,7 @@
 
 export type MeasurementUnit = "cm" | "inch";
 
-export type GarmentCategory = "WOMEN" | "MEN";
+export type GarmentCategory = "WOMEN" | "MEN" | "KIDS";
 
 export interface WizardState {
   // ── Step 1: Customer ──────────────────────────────────────
@@ -14,17 +14,17 @@ export interface WizardState {
   customerGender: "MALE" | "FEMALE" | "";
 
   // ── Step 2: Garment ───────────────────────────────────────
-  garmentType: string;       // e.g. "BLOUSE", "GOWN", "KURTA", "LEHENGA", etc.
-  garmentLabel: string;      // free-text label e.g. "Bridal Raw Silk Blouse"
+  garmentType: string;       // e.g. "BLOUSE", "PANT", "SHIRT", "LEHENGA", or custom typed value
+  garmentLabel: string;      // free-text label updated as user types
   gender: "MALE" | "FEMALE" | "";
-  occasion: string;          // Wedding, Sangeet, Reception, Casual, etc.
+  occasion: string;          // preset or custom typed value
   orderDate: string;
-  priority: "NORMAL" | "EXPRESS" | "BRIDAL";
+  priority: string;          // "NORMAL" | "EXPRESS" | "BRIDAL" | custom
 
   // ── Step 3: Design Architecture ───────────────────────────
   neck: string;
   sleeve: string;
-  sleeveLength: string;      // SHORT | ELBOW | THREE_QUARTER | FULL
+  sleeveLength: string;
   back: string;
   closure: string;
   lining: string;
@@ -32,15 +32,18 @@ export interface WizardState {
   padding: string;
   canCan: string;
   fit: string;
-  collar: string;            // for shirts/kurtas
+  collar: string;
 
-  // ── Step 4: Fabric & Color ────────────────────────────────
+  // ── Step 4: Fabric, Color & Photos ────────────────────────
   fabric: string;
   fabricSource: "BOUTIQUE" | "CUSTOMER";
   primaryColor: string;      // hex color
   borderColor: string;
   threadColor: string;
   pattern: string;
+  clothImage: string;        // Customer-brought cloth / fabric photo (dataURL)
+  laceImage: string;         // Lace / border / trim photo (dataURL)
+  buttonImage: string;       // Button / tassel / accessory photo (dataURL)
 
   // ── Step 5: Handwork & Embellishments ─────────────────────
   handwork: string[];
@@ -51,12 +54,13 @@ export interface WizardState {
   // ── Step 6: Measurements ──────────────────────────────────
   measurements: Record<string, string>;
   measurementUnit: MeasurementUnit;
-  measurementProfileId: string;  // if re-using a saved profile
+  measurementProfileId: string;
   saveMeasurementProfile: boolean;
   measurementProfileLabel: string;
 
-  // ── Step 7: Sketch & References ───────────────────────────
+  // ── Step 7: Sketch, 3D Render & References ────────────────
   sketchData: string;             // dataURL
+  renderImage3D: string;          // 3D studio PNG render (dataURL)
   referenceImages: string[];      // dataURLs or image URLs
 
   // ── Step 8: Pricing ───────────────────────────────────────
@@ -78,12 +82,13 @@ export interface WizardState {
   deliveryNotes: string;
 
   // ── Step 9: Review / Payment ──────────────────────────────
+  paymentTiming: "ON_DELIVERY" | "ADVANCE";
   initialPaymentAmount: number;
   initialPaymentMode: "CASH" | "UPI" | "BANK_TRANSFER" | "CARD";
   specialInstructions: string;
 
   // ── Meta ──────────────────────────────────────────────────
-  draftSavedAt: number;   // timestamp
+  draftSavedAt: number;
 }
 
 export const INITIAL_WIZARD_STATE: WizardState = {
@@ -92,35 +97,38 @@ export const INITIAL_WIZARD_STATE: WizardState = {
   customerPhone: "",
   customerGender: "",
 
-  garmentType: "BLOUSE",
+  garmentType: "",
   garmentLabel: "",
-  gender: "FEMALE",
-  occasion: "Bridal / Wedding",
+  gender: "",
+  occasion: "",
   orderDate: new Date().toISOString().slice(0, 10),
   priority: "NORMAL",
 
-  neck: "SWEETHEART",
-  sleeve: "ELBOW_LENGTH",
-  sleeveLength: "ELBOW",
-  back: "DEEP_U_DORI",
-  closure: "BACK_HOOK",
-  lining: "COTTON",
+  neck: "",
+  sleeve: "",
+  sleeveLength: "",
+  back: "",
+  closure: "",
+  lining: "",
   liningColor: "#F5F5DC",
-  padding: "STANDARD_CUPS",
-  canCan: "NONE",
-  fit: "REGULAR",
-  collar: "NONE",
+  padding: "",
+  canCan: "",
+  fit: "",
+  collar: "",
 
-  fabric: "RAW_SILK",
-  fabricSource: "BOUTIQUE",
+  fabric: "",
+  fabricSource: "CUSTOMER",
   primaryColor: "#8B0000",
   borderColor: "#DAA520",
-  threadColor: "#FFD700",
-  pattern: "SOLID",
+  threadColor: "",
+  pattern: "",
+  clothImage: "",
+  laceImage: "",
+  buttonImage: "",
 
-  handwork: ["ZARDOSI", "MAGGAM_WORK"],
-  embroidery: ["THREAD_WORK"],
-  embellishmentPlacement: "NECK_AND_SLEEVES",
+  handwork: [],
+  embroidery: [],
+  embellishmentPlacement: "",
   handworkNotes: "",
 
   measurements: {},
@@ -130,14 +138,15 @@ export const INITIAL_WIZARD_STATE: WizardState = {
   measurementProfileLabel: "",
 
   sketchData: "",
+  renderImage3D: "",
   referenceImages: [],
 
-  basePrice: 2500,
-  fabricPrice: 1500,
-  handworkPrice: 3000,
+  basePrice: 0,
+  fabricPrice: 0,
+  handworkPrice: 0,
   embroideryPrice: 0,
-  liningPrice: 350,
-  paddingPrice: 250,
+  liningPrice: 0,
+  paddingPrice: 0,
   canCanPrice: 0,
   additionalCharges: [],
   discount: 0,
@@ -148,7 +157,8 @@ export const INITIAL_WIZARD_STATE: WizardState = {
   deliveryStatus: "PENDING",
   deliveryNotes: "",
 
-  initialPaymentAmount: 3000,
+  paymentTiming: "ON_DELIVERY",
+  initialPaymentAmount: 0,
   initialPaymentMode: "UPI",
   specialInstructions: "",
 
@@ -157,15 +167,16 @@ export const INITIAL_WIZARD_STATE: WizardState = {
 
 export function computeTotalPrice(s: WizardState): number {
   const charges = s.additionalCharges.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-  return (
+  return Math.max(
+    0,
     (Number(s.basePrice) || 0) +
-    (Number(s.fabricPrice) || 0) +
-    (Number(s.handworkPrice) || 0) +
-    (Number(s.embroideryPrice) || 0) +
-    (Number(s.liningPrice) || 0) +
-    (Number(s.paddingPrice) || 0) +
-    (Number(s.canCanPrice) || 0) +
-    charges -
-    (Number(s.discount) || 0)
+      (Number(s.fabricPrice) || 0) +
+      (Number(s.handworkPrice) || 0) +
+      (Number(s.embroideryPrice) || 0) +
+      (Number(s.liningPrice) || 0) +
+      (Number(s.paddingPrice) || 0) +
+      (Number(s.canCanPrice) || 0) +
+      charges -
+      (Number(s.discount) || 0)
   );
 }

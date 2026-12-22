@@ -161,7 +161,7 @@ router.post(
 // ---------------------------------------------------------------------------
 const payoutSchema = z.object({
   finalPayoutDate: z.coerce.date(),
-  paymentMode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+  paymentMode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
   paymentReference: z.string().optional(),
 });
 

@@ -27,7 +27,7 @@ const createOrderSchema = z.object({
   initialPayment: z
     .object({
       amount: z.number().positive(),
-      mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+      mode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
       reference: z.string().optional(),
       notes: z.string().optional(),
     })
@@ -273,7 +273,7 @@ router.delete(
 // ---------------------------------------------------------------------------
 const paymentSchema = z.object({
   amount: z.number().positive("Payment amount must be greater than zero."),
-  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
   paymentDate: z.coerce.date().optional(),
   reference: z.string().optional(),
   notes: z.string().optional(),
@@ -310,7 +310,7 @@ const orderExpenseSchema = z.object({
   category: z.enum(["MATERIAL", "RENT", "TAILOR_WAGES", "THREAD", "UTILITIES", "STAFF_PAYMENT", "OTHER"]),
   description: z.string().optional(),
   amount: z.number().positive("Expense amount must be greater than zero."),
-  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
   notes: z.string().optional(),
 });
 

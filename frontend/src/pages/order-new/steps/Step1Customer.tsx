@@ -70,7 +70,7 @@ export function Step1Customer({ state, onChange, onNext }: Step1CustomerProps) {
         phone: newCustomer.phone || undefined,
         email: newCustomer.email || undefined,
         address: newCustomer.address || undefined,
-        customerType: "INDIVIDUAL",
+        customerType: "CLIENT",
       });
       return res.data;
     },

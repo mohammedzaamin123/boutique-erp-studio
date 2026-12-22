@@ -1,6 +1,17 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+  Camera,
+  Download,
+  RotateCw,
+  Share2,
+  Check,
+  Sparkles,
+  BookmarkPlus,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -18,713 +29,794 @@ interface DressStudio3DProps {
   config: DressConfig3D;
   onChange: (cfg: DressConfig3D) => void;
   readOnly?: boolean;
+  onSaveRender?: (dataUrl: string) => void;
+  shareSummary?: string;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+// ─── Procedural Fabric Texture Generators ──────────────────────────────────
 
-function hexToThree(hex: string): THREE.Color {
-  return new THREE.Color(hex);
+function createFabricTextures(
+  baseHex: string,
+  accentHex: string,
+  embellishment: DressConfig3D["embellishment"]
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const size = 512;
+  const colorCanvas = document.createElement("canvas");
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  // Base fill
+  cCtx.fillStyle = baseHex;
+  cCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "#808080";
+  bCtx.fillRect(0, 0, size, size);
+
+  // Fine woven silk/cotton cross-hatch
+  cCtx.globalAlpha = 0.06;
+  bCtx.globalAlpha = 0.18;
+  for (let y = 0; y < size; y += 4) {
+    cCtx.fillStyle = y % 8 === 0 ? "#ffffff" : "#000000";
+    cCtx.fillRect(0, y, size, 1);
+    bCtx.fillStyle = y % 8 === 0 ? "#a0a0a0" : "#606060";
+    bCtx.fillRect(0, y, size, 1);
+  }
+  for (let x = 0; x < size; x += 4) {
+    cCtx.fillStyle = x % 8 === 0 ? "#ffffff" : "#000000";
+    cCtx.fillRect(x, 0, 1, size);
+    bCtx.fillStyle = x % 8 === 0 ? "#969696" : "#6a6a6a";
+    bCtx.fillRect(x, 0, 1, size);
+  }
+
+  // Embellishment patterns
+  cCtx.globalAlpha = 1;
+  bCtx.globalAlpha = 1;
+  if (embellishment === "lace" || embellishment === "embroidery") {
+    cCtx.strokeStyle = accentHex;
+    bCtx.strokeStyle = "#dcdcdc";
+    cCtx.lineWidth = embellishment === "lace" ? 2.2 : 1.8;
+    bCtx.lineWidth = 2.5;
+    for (let y = 32; y < size; y += 64) {
+      for (let x = 32; x < size; x += 64) {
+        cCtx.globalAlpha = 0.55;
+        cCtx.beginPath();
+        cCtx.arc(x, y, 12, 0, Math.PI * 2);
+        cCtx.stroke();
+        cCtx.beginPath();
+        cCtx.arc(x, y, 4, 0, Math.PI * 2);
+        cCtx.fillStyle = accentHex;
+        cCtx.fill();
+
+        bCtx.beginPath();
+        bCtx.arc(x, y, 12, 0, Math.PI * 2);
+        bCtx.stroke();
+        for (let a = 0; a < 6; a++) {
+          const ang = (a / 6) * Math.PI * 2;
+          cCtx.beginPath();
+          cCtx.ellipse(
+            x + Math.cos(ang) * 16,
+            y + Math.sin(ang) * 16,
+            5,
+            2.5,
+            ang,
+            0,
+            Math.PI * 2
+          );
+          cCtx.stroke();
+        }
+      }
+    }
+  } else if (embellishment === "beaded" || embellishment === "sequin") {
+    for (let y = 16; y < size; y += 28) {
+      for (let x = (y % 56 === 16 ? 16 : 30); x < size; x += 28) {
+        const r = embellishment === "sequin" ? 3.5 : 2.5;
+        cCtx.globalAlpha = embellishment === "sequin" ? 0.85 : 0.7;
+        cCtx.fillStyle = accentHex;
+        cCtx.beginPath();
+        cCtx.arc(x, y, r, 0, Math.PI * 2);
+        cCtx.fill();
+
+        cCtx.fillStyle = "#ffffff";
+        cCtx.globalAlpha = 0.45;
+        cCtx.beginPath();
+        cCtx.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
+        cCtx.fill();
+
+        bCtx.fillStyle = "#f0f0f0";
+        bCtx.beginPath();
+        bCtx.arc(x, y, r + 0.5, 0, Math.PI * 2);
+        bCtx.fill();
+      }
+    }
+  }
+
+  // Bottom horizontal border band hint
+  cCtx.globalAlpha = 0.9;
+  cCtx.fillStyle = accentHex;
+  cCtx.fillRect(0, size - 14, size, 6);
+  cCtx.globalAlpha = 1;
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+
+  return { map, bumpMap };
 }
 
-function buildDress(cfg: DressConfig3D): THREE.Group {
-  const group = new THREE.Group();
-  const primaryMat = new THREE.MeshPhysicalMaterial({
-    color: hexToThree(cfg.primaryColor),
-    roughness: 0.55,
-    metalness: 0.05,
+// ─── Sculpted Couture Mannequin + Draped Garment ───────────────────────────
+
+function buildCoutureScene(cfg: DressConfig3D): THREE.Group {
+  const root = new THREE.Group();
+  const { map, bumpMap } = createFabricTextures(
+    cfg.primaryColor,
+    cfg.secondaryColor,
+    cfg.embellishment
+  );
+
+  const fabricMat = new THREE.MeshPhysicalMaterial({
+    map,
+    bumpMap,
+    bumpScale: 0.018,
+    roughness: cfg.embellishment === "sequin" ? 0.32 : 0.52,
+    metalness: cfg.embellishment === "sequin" ? 0.35 : 0.06,
+    sheen: 0.75,
+    sheenRoughness: 0.4,
+    sheenColor: new THREE.Color(cfg.primaryColor).lerp(new THREE.Color("#ffffff"), 0.3),
     side: THREE.DoubleSide,
-    transparent: false,
-    sheen: 0.4,
-    sheenColor: hexToThree(cfg.primaryColor),
   });
 
   const accentMat = new THREE.MeshPhysicalMaterial({
-    color: hexToThree(cfg.secondaryColor),
-    roughness: 0.4,
-    metalness: 0.1,
+    color: new THREE.Color(cfg.secondaryColor),
+    roughness: 0.28,
+    metalness: 0.72,
+    clearcoat: 0.3,
     side: THREE.DoubleSide,
-    sheen: 0.6,
-    sheenColor: hexToThree(cfg.secondaryColor),
   });
 
-  // ── BODICE ──────────────────────────────────────────────────────────────
-  const bodiceTop = 0;
-  const bodiceBot = -1.6;
-  const bodiceH = Math.abs(bodiceBot - bodiceTop);
-  const bodicePath = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, bodiceTop, 0),
-    new THREE.Vector3(0.45, bodiceTop - 0.2, 0),
-    new THREE.Vector3(0.48, bodiceTop - 0.6, 0),
-    new THREE.Vector3(0.42, bodiceTop - 1.0, 0),
-    new THREE.Vector3(0.38, bodiceTop - bodiceH, 0),
-  ]);
+  const mannequinMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#e8ddd0"),
+    roughness: 0.78,
+    metalness: 0.02,
+  });
 
-  const bodiceShape = new THREE.Shape();
-  bodiceShape.moveTo(0, 0);
-  bodiceShape.lineTo(0.5, 0);
-  bodiceShape.lineTo(0.5, -0.05);
-  bodiceShape.lineTo(0, -0.05);
-  bodiceShape.lineTo(0, 0);
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#c5a255"),
+    roughness: 0.26,
+    metalness: 0.88,
+  });
 
-  const bodiceGeo = new THREE.LatheGeometry(
-    bodicePath.getPoints(30).map((p) => new THREE.Vector2(p.x, p.y)),
-    48
+  // ── Dressmaker Mannequin Stand (neck + shoulders + brass pole + base) ──
+  const neckProfile = [
+    new THREE.Vector2(0.0, 0.72),
+    new THREE.Vector2(0.11, 0.69),
+    new THREE.Vector2(0.13, 0.56),
+    new THREE.Vector2(0.145, 0.35),
+    new THREE.Vector2(0.24, 0.14),
+    new THREE.Vector2(0.38, 0.02),
+    new THREE.Vector2(0.42, -0.05),
+  ];
+  const mannequinTop = new THREE.Mesh(
+    new THREE.LatheGeometry(neckProfile, 48),
+    mannequinMat
   );
-  const bodice = new THREE.Mesh(bodiceGeo, primaryMat);
-  group.add(bodice);
+  mannequinTop.castShadow = true;
+  root.add(mannequinTop);
 
-  // ── NECKLINE CUT ─────────────────────────────────────────────────────────
-  const neckY = 0.02;
-  let neckGeo: THREE.BufferGeometry;
+  // Brass finial cap on top of neck
+  const finial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.095, 24, 16),
+    brassMat
+  );
+  finial.scale.set(1, 0.72, 1);
+  finial.position.y = 0.74;
+  root.add(finial);
 
-  switch (cfg.neckline) {
-    case "v-neck": {
-      const neckShape = new THREE.Shape();
-      neckShape.moveTo(-0.22, 0);
-      neckShape.lineTo(0, -0.35);
-      neckShape.lineTo(0.22, 0);
-      const neckCurve = new THREE.ShapeGeometry(neckShape);
-      const neckMesh = new THREE.Mesh(
-        neckCurve,
-        new THREE.MeshPhysicalMaterial({ color: 0x111111, side: THREE.DoubleSide })
-      );
-      neckMesh.position.set(0, neckY, 0.46);
-      neckMesh.rotation.x = -Math.PI / 2 + 0.3;
-      group.add(neckMesh);
-      break;
+  // ── Sculpted Anatomical Bodice ──
+  const bodiceProfile = [
+    new THREE.Vector2(0.33, 0.02),   // shoulder edge
+    new THREE.Vector2(0.41, -0.16),  // upper chest
+    new THREE.Vector2(0.46, -0.44),  // bust
+    new THREE.Vector2(0.41, -0.72),  // under bust
+    new THREE.Vector2(0.34, -1.04),  // fitted waist
+    new THREE.Vector2(0.37, -1.24),  // high hip
+  ];
+  const bodiceGeo = new THREE.LatheGeometry(bodiceProfile, 64);
+  // Subtle natural front/back depth flattening (oval cross-section, not rigid cylinder)
+  const bPos = bodiceGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i);
+    const y = bPos.getY(i);
+    const z = bPos.getZ(i);
+    const bustBoost = Math.exp(-Math.pow((y + 0.44) / 0.24, 2)) * (z > 0 ? 0.09 : -0.02);
+    bPos.setXYZ(i, x * 1.12, y, z * 0.78 + bustBoost);
+  }
+  bodiceGeo.computeVertexNormals();
+
+  const bodice = new THREE.Mesh(bodiceGeo, fabricMat);
+  bodice.castShadow = true;
+  bodice.receiveShadow = true;
+  root.add(bodice);
+
+  // ── Neckline Trim ──
+  const neckTrimCurve = (() => {
+    const pts: THREE.Vector3[] = [];
+    const segs = 40;
+    for (let i = 0; i <= segs; i++) {
+      const t = (i / segs) * Math.PI * 2;
+      const rx = cfg.neckline === "boat" ? 0.34 : cfg.neckline === "halter" ? 0.16 : 0.26;
+      const rz = rx * 0.72;
+      let y = 0.02;
+      if (Math.sin(t) > 0) {
+        const front = Math.sin(t);
+        if (cfg.neckline === "v-neck") y -= front * 0.26;
+        else if (cfg.neckline === "sweetheart") y -= Math.sin(front * Math.PI) * 0.14 + front * 0.08;
+        else if (cfg.neckline === "square") y -= Math.min(1, front * 1.8) * 0.14;
+        else if (cfg.neckline === "round") y -= front * 0.12;
+      }
+      pts.push(new THREE.Vector3(Math.cos(t) * rx, y, Math.sin(t) * rz));
     }
-    case "square": {
-      const sq = new THREE.PlaneGeometry(0.38, 0.22);
-      const sqMesh = new THREE.Mesh(
-        sq,
-        new THREE.MeshPhysicalMaterial({ color: 0x111111, side: THREE.DoubleSide })
+    return new THREE.CatmullRomCurve3(pts, true);
+  })();
+  const neckTrim = new THREE.Mesh(
+    new THREE.TubeGeometry(neckTrimCurve, 64, 0.014, 10, true),
+    accentMat
+  );
+  root.add(neckTrim);
+
+  // ── Metallic Embroidered Waist Belt ──
+  const beltPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const t = (i / 48) * Math.PI * 2;
+    beltPts.push(new THREE.Vector3(Math.cos(t) * 0.39, -1.04, Math.sin(t) * 0.275));
+  }
+  const belt = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beltPts, true), 64, 0.026, 12, true),
+    accentMat
+  );
+  root.add(belt);
+
+  // ── Draped Natural Sleeves ──
+  if (cfg.sleeve !== "sleeveless") {
+    const lenMap = {
+      short: 0.42,
+      puff: 0.38,
+      "three-quarter": 0.92,
+      full: 1.38,
+    };
+    const sLen = lenMap[cfg.sleeve];
+    [-1, 1].forEach((side) => {
+      const pts: THREE.Vector3[] = [
+        new THREE.Vector3(side * 0.39, -0.05, 0),
+        new THREE.Vector3(side * (0.48 + sLen * 0.12), -0.05 - sLen * 0.45, 0.02),
+        new THREE.Vector3(side * (0.50 + sLen * 0.22), -0.05 - sLen, 0.04),
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const r = cfg.sleeve === "puff" ? 0.145 : 0.095;
+      const sleeveGeo = new THREE.TubeGeometry(curve, 24, r, 24, false);
+      const sPos = sleeveGeo.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        const py = sPos.getY(i);
+        const frac = Math.min(1, Math.max(0, (-0.05 - py) / sLen));
+        if (cfg.sleeve === "puff") {
+          const puff = 1 + Math.sin(frac * Math.PI) * 0.45;
+          const cx = side * (0.42 + frac * 0.12);
+          sPos.setX(i, cx + (sPos.getX(i) - cx) * puff);
+          sPos.setZ(i, sPos.getZ(i) * puff);
+        }
+      }
+      sleeveGeo.computeVertexNormals();
+      const sleeve = new THREE.Mesh(sleeveGeo, fabricMat);
+      sleeve.castShadow = true;
+      root.add(sleeve);
+
+      // Sleeve cuff border
+      const endPt = curve.getPoint(1);
+      const cuff = new THREE.Mesh(
+        new THREE.TorusGeometry(r * 0.95, 0.013, 10, 28),
+        accentMat
       );
-      sqMesh.position.set(0, neckY - 0.05, 0.46);
-      sqMesh.rotation.x = -Math.PI / 2 + 0.3;
-      group.add(sqMesh);
-      break;
-    }
-    case "sweetheart": {
-      const swShape = new THREE.Shape();
-      swShape.moveTo(-0.28, 0);
-      swShape.quadraticCurveTo(-0.28, 0.18, -0.1, 0.18);
-      swShape.quadraticCurveTo(0, 0.18, 0, 0.06);
-      swShape.quadraticCurveTo(0, 0.18, 0.1, 0.18);
-      swShape.quadraticCurveTo(0.28, 0.18, 0.28, 0);
-      swShape.lineTo(-0.28, 0);
-      const swGeo = new THREE.ShapeGeometry(swShape);
-      const swMesh = new THREE.Mesh(
-        swGeo,
-        new THREE.MeshPhysicalMaterial({ color: 0x111111, side: THREE.DoubleSide })
-      );
-      swMesh.position.set(0, neckY - 0.15, 0.44);
-      swMesh.rotation.x = -Math.PI / 2 + 0.2;
-      group.add(swMesh);
-      break;
-    }
-    default:
-      break;
+      cuff.position.copy(endPt);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.rotation.y = side * 0.2;
+      root.add(cuff);
+    });
   }
 
-  // ── NECKLINE TRIM RING ────────────────────────────────────────────────────
-  const neckRadius = cfg.neckline === "halter" ? 0.12 : cfg.neckline === "boat" ? 0.35 : 0.2;
-  const neckTrimGeo = new THREE.TorusGeometry(neckRadius, 0.015, 12, 60);
-  const neckTrim = new THREE.Mesh(neckTrimGeo, accentMat);
-  neckTrim.position.set(0, 0.01, 0);
-  neckTrim.rotation.x = Math.PI / 2;
-  group.add(neckTrim);
+  // ── Pleated Flowing Skirt (with realistic vertical drape waves) ──
+  const lenScale =
+    cfg.length === "mini" ? 0.65 : cfg.length === "midi" ? 1.0 : cfg.length === "maxi" ? 1.32 : 1.55;
+  const skirtHeight = 2.0 * lenScale;
+  const skirtTopY = -1.06;
 
-  // ── WAIST BELT ────────────────────────────────────────────────────────────
-  const beltGeo = new THREE.TorusGeometry(0.41, 0.04, 8, 64);
-  const belt = new THREE.Mesh(beltGeo, accentMat);
-  belt.position.y = bodiceBot + 0.05;
-  belt.rotation.x = Math.PI / 2;
-  group.add(belt);
+  const radialSegs = 96;
+  const heightSegs = 36;
+  const skirtGeo = new THREE.BufferGeometry();
+  const vertices: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
 
-  // ── SLEEVES ───────────────────────────────────────────────────────────────
-  if (cfg.sleeve !== "sleeveless") {
-    const sleeveLen =
-      cfg.sleeve === "short"
-        ? 0.3
-        : cfg.sleeve === "three-quarter"
-        ? 0.65
-        : cfg.sleeve === "full"
-        ? 1.0
-        : cfg.sleeve === "puff"
-        ? 0.28
-        : 0.3;
+  for (let iy = 0; iy <= heightSegs; iy++) {
+    const v = iy / heightSegs; // 0 = waist, 1 = hem
+    const y = skirtTopY - v * skirtHeight;
 
-    const sleeveRadius = cfg.sleeve === "puff" ? 0.22 : 0.12;
+    let baseRadius = 0.35;
+    if (cfg.skirtShape === "a-line") {
+      baseRadius = 0.35 + Math.pow(v, 0.95) * 0.92;
+    } else if (cfg.skirtShape === "ballgown") {
+      baseRadius = 0.35 + Math.sin(v * Math.PI * 0.55) * 1.28;
+    } else if (cfg.skirtShape === "mermaid") {
+      baseRadius = v < 0.58 ? 0.35 + Math.sin((v / 0.58) * Math.PI) * 0.09 : 0.35 + Math.pow((v - 0.58) / 0.42, 0.85) * 0.88;
+    } else if (cfg.skirtShape === "pencil") {
+      baseRadius = 0.35 + Math.sin(v * Math.PI) * 0.11 - v * 0.05;
+    } else if (cfg.skirtShape === "high-low") {
+      baseRadius = 0.35 + Math.pow(v, 0.9) * 1.05;
+    }
 
-    [-1, 1].forEach((side) => {
-      const sleeveGeo = new THREE.CylinderGeometry(
-        sleeveRadius * 0.85,
-        sleeveRadius,
-        sleeveLen,
-        24
-      );
-      const sleeve = new THREE.Mesh(sleeveGeo, primaryMat);
-      sleeve.position.set(side * 0.58, -0.25, 0);
-      sleeve.rotation.z = side * (Math.PI / 9);
-      group.add(sleeve);
+    const foldAmp =
+      cfg.skirtShape === "ballgown" ? 0.085 : cfg.skirtShape === "pencil" ? 0.01 : 0.05;
+    const foldCount = cfg.skirtShape === "ballgown" ? 14 : 10;
 
-      if (cfg.sleeve === "puff") {
-        const puffGeo = new THREE.SphereGeometry(0.22, 16, 16);
-        const puff = new THREE.Mesh(puffGeo, primaryMat);
-        puff.position.set(side * 0.55, -0.05, 0);
-        puff.scale.set(1, 0.7, 1);
-        group.add(puff);
+    for (let ix = 0; ix <= radialSegs; ix++) {
+      const u = ix / radialSegs;
+      const theta = u * Math.PI * 2;
+      const fold = Math.sin(theta * foldCount) * foldAmp * Math.pow(v, 0.75);
+      const r = baseRadius + fold;
+
+      let py = y;
+      if (cfg.skirtShape === "high-low") {
+        const frontLift = Math.max(0, Math.sin(theta)) * 0.65 * v;
+        py += frontLift;
       }
 
-      // Cuff ring
-      const cuffGeo = new THREE.TorusGeometry(sleeveRadius * 0.88, 0.015, 8, 32);
-      const cuff = new THREE.Mesh(cuffGeo, accentMat);
-      cuff.position.set(
-        side * (0.58 + (Math.sin(side * Math.PI / 9) * sleeveLen) / 2),
-        -0.25 - (Math.cos(Math.PI / 9) * sleeveLen) / 2,
-        0
-      );
-      cuff.rotation.z = side * (Math.PI / 9);
-      cuff.rotation.x = Math.PI / 2;
-      group.add(cuff);
-    });
-  }
-
-  // ── SKIRT ─────────────────────────────────────────────────────────────────
-  const skirtTopY = bodiceBot;
-  const lengthMultiplier =
-    cfg.length === "mini" ? 0.9 : cfg.length === "midi" ? 1.5 : cfg.length === "maxi" ? 2.0 : 2.4;
-
-  let skirtPoints: THREE.Vector2[] = [];
-
-  switch (cfg.skirtShape) {
-    case "a-line":
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.55, -0.4 * lengthMultiplier),
-        new THREE.Vector2(0.75, -0.8 * lengthMultiplier),
-        new THREE.Vector2(1.1, -1.1 * lengthMultiplier),
-        new THREE.Vector2(1.3, -1.3 * lengthMultiplier),
-      ];
-      break;
-    case "ballgown":
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.7, -0.2 * lengthMultiplier),
-        new THREE.Vector2(1.1, -0.5 * lengthMultiplier),
-        new THREE.Vector2(1.5, -0.8 * lengthMultiplier),
-        new THREE.Vector2(1.7, -1.0 * lengthMultiplier),
-        new THREE.Vector2(1.8, -1.3 * lengthMultiplier),
-      ];
-      break;
-    case "mermaid":
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.36, -0.4 * lengthMultiplier),
-        new THREE.Vector2(0.32, -0.7 * lengthMultiplier),
-        new THREE.Vector2(0.28, -0.9 * lengthMultiplier),
-        new THREE.Vector2(0.55, -1.1 * lengthMultiplier),
-        new THREE.Vector2(0.8, -1.3 * lengthMultiplier),
-      ];
-      break;
-    case "pencil":
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.36, -0.4 * lengthMultiplier),
-        new THREE.Vector2(0.34, -0.8 * lengthMultiplier),
-        new THREE.Vector2(0.32, -1.3 * lengthMultiplier),
-      ];
-      break;
-    case "high-low":
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.6, -0.4 * lengthMultiplier * 0.6),
-        new THREE.Vector2(0.9, -0.8 * lengthMultiplier * 0.7),
-        new THREE.Vector2(1.2, -1.0 * lengthMultiplier),
-        new THREE.Vector2(1.5, -1.3 * lengthMultiplier),
-      ];
-      break;
-    default:
-      skirtPoints = [
-        new THREE.Vector2(0.38, 0),
-        new THREE.Vector2(0.7, -0.5 * lengthMultiplier),
-        new THREE.Vector2(1.0, -1.2 * lengthMultiplier),
-      ];
-  }
-
-  const skirtGeo = new THREE.LatheGeometry(skirtPoints, 64);
-  const skirt = new THREE.Mesh(skirtGeo, primaryMat);
-  skirt.position.y = skirtTopY;
-  group.add(skirt);
-
-  // ── HEM TRIM ──────────────────────────────────────────────────────────────
-  const hemRadius = skirtPoints[skirtPoints.length - 1].x;
-  const hemY = skirtTopY + skirtPoints[skirtPoints.length - 1].y;
-  const hemGeo = new THREE.TorusGeometry(hemRadius * 0.98, 0.02, 8, 128);
-  const hem = new THREE.Mesh(hemGeo, accentMat);
-  hem.position.y = hemY;
-  hem.rotation.x = Math.PI / 2;
-  group.add(hem);
-
-  // ── EMBELLISHMENT LAYER ───────────────────────────────────────────────────
-  if (cfg.embellishment !== "none") {
-    const beadCount =
-      cfg.embellishment === "beaded" || cfg.embellishment === "sequin" ? 80 : 50;
-    const beadColor =
-      cfg.embellishment === "beaded"
-        ? 0xffd700
-        : cfg.embellishment === "sequin"
-        ? 0xe8e8e8
-        : cfg.embellishment === "lace"
-        ? 0xffffff
-        : 0xffd580;
-
-    const beadMat = new THREE.MeshStandardMaterial({
-      color: beadColor,
-      metalness: cfg.embellishment === "sequin" ? 0.9 : 0.4,
-      roughness: 0.2,
-      emissive: beadColor,
-      emissiveIntensity: 0.15,
-    });
-
-    for (let i = 0; i < beadCount; i++) {
-      const angle = (i / beadCount) * Math.PI * 2;
-      const row = Math.floor(i / 20);
-      const r = 0.42 + row * 0.02;
-      const y = bodiceTop - 0.3 - row * 0.25;
-      const beadGeo = new THREE.SphereGeometry(0.018, 6, 6);
-      const bead = new THREE.Mesh(beadGeo, beadMat);
-      bead.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      group.add(bead);
+      const x = Math.cos(theta) * r * 1.05;
+      const z = Math.sin(theta) * r * 0.88;
+      vertices.push(x, py, z);
+      uvs.push(u * 2, v * 2);
     }
   }
 
-  // ── BODY MANNEQUIN (subtle) ───────────────────────────────────────────────
-  const mannequinMat = new THREE.MeshStandardMaterial({
-    color: 0xf0d5b0,
-    roughness: 0.8,
-    transparent: true,
-    opacity: 0.15,
-  });
+  for (let iy = 0; iy < heightSegs; iy++) {
+    for (let ix = 0; ix < radialSegs; ix++) {
+      const a = iy * (radialSegs + 1) + ix;
+      const b = a + 1;
+      const c = a + (radialSegs + 1);
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
 
-  // Neck
-  const neckGeo2 = new THREE.CylinderGeometry(0.08, 0.1, 0.3, 16);
-  const neck = new THREE.Mesh(neckGeo2, mannequinMat);
-  neck.position.y = 0.25;
-  group.add(neck);
+  skirtGeo.setIndex(indices);
+  skirtGeo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  skirtGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  skirtGeo.computeVertexNormals();
 
-  // Head
-  const headGeo = new THREE.SphereGeometry(0.18, 20, 20);
-  const head = new THREE.Mesh(headGeo, mannequinMat);
-  head.position.y = 0.55;
-  group.add(head);
+  const skirt = new THREE.Mesh(skirtGeo, fabricMat);
+  skirt.castShadow = true;
+  skirt.receiveShadow = true;
+  root.add(skirt);
 
-  group.position.y = 0.8;
-  return group;
+  // Brass pole & weighted pedestal base
+  const bottomY = skirtTopY - skirtHeight - 0.15;
+  const poleH = Math.max(0.4, -bottomY + 0.5);
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.038, poleH, 16),
+    brassMat
+  );
+  pole.position.y = bottomY + poleH / 2;
+  root.add(pole);
+
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.65, 0.72, 0.09, 48),
+    new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.45, metalness: 0.4 })
+  );
+  base.position.y = bottomY - 0.05;
+  base.receiveShadow = true;
+  root.add(base);
+
+  const baseRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.015, 12, 48),
+    brassMat
+  );
+  baseRing.position.y = bottomY - 0.01;
+  baseRing.rotation.x = Math.PI / 2;
+  root.add(baseRing);
+
+  return root;
 }
 
-// ─── Main Component ─────────────────────────────────────────────────────────
+// ─── Component ─────────────────────────────────────────────────────────────
 
-export default function DressStudio3D({ config, onChange, readOnly = false }: DressStudio3DProps) {
-  const mountRef = React.useRef<HTMLDivElement>(null);
+export default function DressStudio3D({
+  config,
+  onChange,
+  readOnly = false,
+  onSaveRender,
+  shareSummary,
+}: DressStudio3DProps) {
+  const mountRef = React.useRef<HTMLDivElement | null>(null);
   const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = React.useRef<THREE.Scene | null>(null);
   const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
-  const controlsRef = React.useRef<OrbitControls | null>(null);
   const dressGroupRef = React.useRef<THREE.Group | null>(null);
-  const frameRef = React.useRef<number>(0);
-  const autoRotateRef = React.useRef(true);
+  const controlsRef = React.useRef<OrbitControls | null>(null);
 
-  // ── Scene Init ─────────────────────────────────────────────────────────
+  const [autoRotate, setAutoRotate] = React.useState(true);
+  const [savedNotice, setSavedNotice] = React.useState(false);
+
+  // Initialize Three.js Studio
   React.useEffect(() => {
-    const mount = mountRef.current;
-    if (!mount) return;
+    const container = mountRef.current;
+    if (!container) return;
 
-    const w = mount.clientWidth;
-    const h = mount.clientHeight;
+    const width = container.clientWidth || 640;
+    const height = container.clientHeight || 460;
 
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
-    renderer.setSize(w, h);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#f4f1ec");
+    sceneRef.current = scene;
+
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
+    camera.position.set(0, -0.7, 6.4);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true, // Required for PNG render capture
+    });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
-    mount.appendChild(renderer.domElement);
+    renderer.toneMappingExposure = 1.08;
+    container.innerHTML = "";
+    container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Scene
-    const scene = new THREE.Scene();
-    scene.background = null;
-    sceneRef.current = scene;
+    // 3-Point Boutique Studio Lighting
+    const hemi = new THREE.HemisphereLight("#fff9f0", "#d5cfc6", 1.15);
+    scene.add(hemi);
 
-    // Camera
-    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
-    camera.position.set(0, 0.5, 5.5);
-    cameraRef.current = camera;
+    const keyLight = new THREE.DirectionalLight("#fff5e6", 1.7);
+    keyLight.position.set(4, 5, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
 
-    // Controls
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.minDistance = 2.5;
-    controls.maxDistance = 9;
-    controls.maxPolarAngle = Math.PI * 0.85;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.7;
-    controlsRef.current = controls;
+    const fillLight = new THREE.DirectionalLight("#dbeafe", 0.75);
+    fillLight.position.set(-4, 2, 3);
+    scene.add(fillLight);
 
-    controls.addEventListener("start", () => {
-      autoRotateRef.current = false;
-      controls.autoRotate = false;
-    });
+    const rimLight = new THREE.DirectionalLight("#fde68a", 0.9);
+    rimLight.position.set(0, 3, -5);
+    scene.add(rimLight);
 
-    // Lighting
-    const ambient = new THREE.AmbientLight(0xffeedd, 0.8);
-    scene.add(ambient);
-
-    const key = new THREE.DirectionalLight(0xfff4e0, 2.0);
-    key.position.set(3, 6, 4);
-    key.castShadow = true;
-    scene.add(key);
-
-    const fill = new THREE.DirectionalLight(0xd0e8ff, 0.9);
-    fill.position.set(-4, 3, -2);
-    scene.add(fill);
-
-    const rim = new THREE.DirectionalLight(0xffeccc, 1.1);
-    rim.position.set(0, 5, -5);
-    scene.add(rim);
-
-    const bottom = new THREE.PointLight(0xffd0b0, 0.4, 8);
-    bottom.position.set(0, -4, 0);
-    scene.add(bottom);
-
-    // Floor reflection ring
-    const floorGeo = new THREE.CircleGeometry(2.5, 64);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xf8f2ef,
-      roughness: 0.3,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.35,
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    // Subtle studio floor shadow plane
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(4.5, 64),
+      new THREE.MeshStandardMaterial({ color: "#ece7df", roughness: 0.95 })
+    );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -3.2;
+    floor.position.y = -4.25;
+    floor.receiveShadow = true;
     scene.add(floor);
 
-    // Dress
-    const dress = buildDress(config);
-    scene.add(dress);
-    dressGroupRef.current = dress;
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, -1.45, 0);
+    controls.minDistance = 2.8;
+    controls.maxDistance = 10;
+    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.4;
+    controlsRef.current = controls;
 
-    // Animate
+    let frameId = 0;
     const animate = () => {
-      frameRef.current = requestAnimationFrame(animate);
+      frameId = requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
     };
     animate();
 
-    // Resize
-    const onResize = () => {
-      if (!mount) return;
-      const nw = mount.clientWidth;
-      const nh = mount.clientHeight;
-      renderer.setSize(nw, nh);
-      camera.aspect = nw / nh;
+    const handleResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 640;
+      const h = container.clientHeight || 460;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
     };
-    const ro = new ResizeObserver(onResize);
-    ro.observe(mount);
+    window.addEventListener("resize", handleResize);
 
     return () => {
-      cancelAnimationFrame(frameRef.current);
-      ro.disconnect();
+      cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", handleResize);
+      controls.dispose();
       renderer.dispose();
-      if (mount.contains(renderer.domElement)) mount.removeChild(renderer.domElement);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Update dress when config changes ──────────────────────────────────
+  // Toggle auto-rotate
+  React.useEffect(() => {
+    if (controlsRef.current) controlsRef.current.autoRotate = autoRotate;
+  }, [autoRotate]);
+
+  // Rebuild dress whenever config changes
   React.useEffect(() => {
     const scene = sceneRef.current;
-    const old = dressGroupRef.current;
-    if (!scene || !old) return;
-    scene.remove(old);
-    old.traverse((c) => {
-      if (c instanceof THREE.Mesh) {
-        c.geometry.dispose();
-        (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose());
-      }
-    });
-    const fresh = buildDress(config);
-    scene.add(fresh);
-    dressGroupRef.current = fresh;
+    if (!scene) return;
+    if (dressGroupRef.current) {
+      scene.remove(dressGroupRef.current);
+    }
+    const group = buildCoutureScene(config);
+    dressGroupRef.current = group;
+    scene.add(group);
   }, [config]);
 
-  const update = (key: keyof DressConfig3D, value: string) =>
-    onChange({ ...config, [key]: value });
+  const capturePng = (): string | null => {
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    if (!renderer || !scene || !camera) return null;
+    renderer.render(scene, camera);
+    return renderer.domElement.toDataURL("image/png");
+  };
 
-  const colors = [
-    { label: "Ruby Red", hex: "#8B0000" },
-    { label: "Midnight Navy", hex: "#1a1f5c" },
-    { label: "Blush Rose", hex: "#f4a7b9" },
-    { label: "Forest Green", hex: "#2d5a27" },
-    { label: "Royal Purple", hex: "#4b0082" },
-    { label: "Ivory Cream", hex: "#f5f0e8" },
-    { label: "Champagne Gold", hex: "#c9a84c" },
-    { label: "Dusty Mauve", hex: "#8e7070" },
-    { label: "Cobalt Blue", hex: "#1034a6" },
-    { label: "Burnt Orange", hex: "#cc5500" },
-    { label: "Teal Jade", hex: "#008080" },
-    { label: "Charcoal", hex: "#2f2f2f" },
-  ];
+  const handleSaveToOrder = () => {
+    const dataUrl = capturePng();
+    if (!dataUrl || !onSaveRender) return;
+    onSaveRender(dataUrl);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2500);
+  };
 
-  const accentColors = [
-    { label: "Gold", hex: "#c9a84c" },
-    { label: "Silver", hex: "#a8a9ad" },
-    { label: "Ivory", hex: "#fffff0" },
-    { label: "Black", hex: "#111111" },
-    { label: "Rose Gold", hex: "#b76e79" },
-    { label: "Pearl White", hex: "#f8f4f0" },
-  ];
+  const handleDownload = () => {
+    const dataUrl = capturePng();
+    if (!dataUrl) return;
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `boutique-design-render-${Date.now()}.png`;
+    a.click();
+  };
 
-  const OptionRow = ({
-    label: lbl,
-    field,
-    options,
-  }: {
-    label: string;
-    field: keyof DressConfig3D;
-    options: { value: string; label: string }[];
-  }) => (
-    <div className="space-y-1.5">
-      <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-        {lbl}
-      </label>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            disabled={readOnly}
-            onClick={() => update(field, o.value)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
-              config[field] === o.value
-                ? "bg-primary text-primary-foreground border-primary shadow-sm scale-105"
-                : "bg-muted/50 text-muted-foreground border-border/60 hover:border-primary/50 hover:text-foreground"
-            } ${readOnly ? "cursor-default opacity-60" : "cursor-pointer"}`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  const handleShareWhatsApp = async () => {
+    const dataUrl = capturePng();
+    const message =
+      shareSummary ||
+      `Custom Boutique Design Preview\nNeck: ${config.neckline} | Sleeve: ${config.sleeve}\nSilhouette: ${config.skirtShape} | Length: ${config.length}\nColor: ${config.primaryColor} / Border: ${config.secondaryColor}\nWork: ${config.embellishment}`;
+
+    // Try native Web Share API with PNG file (works on phones & modern browsers)
+    if (dataUrl && navigator.share && navigator.canShare) {
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], "boutique-design-render.png", { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: "Boutique Design Render",
+            text: message,
+            files: [file],
+          });
+          return;
+        }
+      } catch {
+        // Fallback to download + WhatsApp web link
+      }
+    }
+
+    // Fallback: download render + open WhatsApp Web
+    if (dataUrl) handleDownload();
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank");
+  };
 
   return (
-    <div className="flex flex-col xl:flex-row gap-4 rounded-2xl border border-border/60 bg-card overflow-hidden shadow-lg">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* 3D Viewport */}
-      <div className="relative flex-1 min-h-[420px] xl:min-h-[580px] bg-gradient-to-b from-[#1a1230] via-[#241b38] to-[#12101e] rounded-xl overflow-hidden">
-        <div ref={mountRef} className="w-full h-full" />
+      <div className="lg:col-span-2 flex flex-col gap-2.5">
+        <div className="relative rounded-2xl overflow-hidden border border-border/80 shadow-sm bg-[#f4f1ec]">
+          <div ref={mountRef} className="w-full h-[420px] sm:h-[480px] cursor-grab active:cursor-grabbing" />
 
-        {/* Floating Labels */}
-        <div className="absolute top-3 left-3 flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur px-3 py-1.5 text-[11px] font-bold text-white">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            3D Live Preview
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3 py-1 text-[11px] font-semibold text-neutral-700 shadow-sm border border-black/5">
+            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+            Couture 3D Studio · Drag to rotate
           </div>
+
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            className="absolute top-3 right-3 h-8 px-3 rounded-full bg-white/85 backdrop-blur text-[11px] font-semibold text-neutral-700 shadow-sm border border-black/5 flex items-center gap-1.5 hover:bg-white"
+          >
+            <RotateCw className={cn("h-3.5 w-3.5", autoRotate && "animate-spin")} />
+            {autoRotate ? "Pause" : "Spin"}
+          </button>
         </div>
 
-        <div className="absolute bottom-3 left-3 right-3 text-center">
-          <span className="text-[10px] text-white/40 font-medium">
-            Drag to rotate · Scroll to zoom · Right-click to pan
+        {/* Render / Save / Share Bar */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onSaveRender && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveToOrder}
+              className={cn("gap-1.5 text-xs", savedNotice && "bg-emerald-600 hover:bg-emerald-700")}
+            >
+              {savedNotice ? (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Saved to Order!
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="h-3.5 w-3.5" /> Save Render to Order
+                </>
+              )}
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={handleDownload} className="gap-1.5 text-xs">
+            <Download className="h-3.5 w-3.5" /> Download Render PNG
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleShareWhatsApp}
+            className="gap-1.5 text-xs text-emerald-700 border-emerald-500/40 hover:bg-emerald-500/10"
+          >
+            <Share2 className="h-3.5 w-3.5" /> Share via WhatsApp
+          </Button>
+          <span className="text-[11px] text-muted-foreground ml-auto flex items-center gap-1">
+            <Camera className="h-3 w-3" /> Real-time high-res snapshot
           </span>
         </div>
-
-        {/* Color swatches floating panel */}
-        <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-          {colors.slice(0, 6).map((c) => (
-            <button
-              key={c.hex}
-              type="button"
-              disabled={readOnly}
-              title={c.label}
-              onClick={() => update("primaryColor", c.hex)}
-              className={`h-6 w-6 rounded-full border-2 transition-transform shadow-md hover:scale-110 ${
-                config.primaryColor === c.hex
-                  ? "border-white scale-110 ring-2 ring-white/50"
-                  : "border-white/30"
-              }`}
-              style={{ backgroundColor: c.hex }}
-            />
-          ))}
-        </div>
       </div>
 
-      {/* Controls Panel */}
-      <div className="xl:w-[320px] p-5 space-y-5 overflow-y-auto max-h-[640px] scrollbar-thin scrollbar-thumb-border">
-        <div>
-          <h3 className="text-sm font-black text-foreground tracking-tight">🪡 3D Dress Designer</h3>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            Configure the dress live — the 3D model updates in real-time.
-          </p>
-        </div>
-
-        {/* Silhouette */}
-        <OptionRow
-          label="Neckline"
-          field="neckline"
-          options={[
-            { value: "round", label: "Round" },
-            { value: "v-neck", label: "V-Neck" },
-            { value: "square", label: "Square" },
-            { value: "boat", label: "Boat" },
-            { value: "halter", label: "Halter" },
-            { value: "sweetheart", label: "Sweetheart" },
-          ]}
-        />
-
-        <OptionRow
-          label="Sleeves"
-          field="sleeve"
-          options={[
-            { value: "sleeveless", label: "Sleeveless" },
-            { value: "short", label: "Short" },
-            { value: "three-quarter", label: "3/4" },
-            { value: "full", label: "Full" },
-            { value: "puff", label: "Puff" },
-          ]}
-        />
-
-        <OptionRow
-          label="Skirt Shape"
-          field="skirtShape"
-          options={[
-            { value: "a-line", label: "A-Line" },
-            { value: "ballgown", label: "Ball Gown" },
-            { value: "mermaid", label: "Mermaid" },
-            { value: "pencil", label: "Pencil" },
-            { value: "high-low", label: "Hi-Lo" },
-          ]}
-        />
-
-        <OptionRow
-          label="Length"
-          field="length"
-          options={[
-            { value: "mini", label: "Mini" },
-            { value: "midi", label: "Midi" },
-            { value: "maxi", label: "Maxi" },
-            { value: "floor", label: "Floor" },
-          ]}
-        />
-
-        {/* Primary Color */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Fabric Color
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {colors.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                disabled={readOnly}
-                title={c.label}
-                onClick={() => update("primaryColor", c.hex)}
-                className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 shadow-sm ${
-                  config.primaryColor === c.hex
-                    ? "border-primary scale-110 ring-2 ring-primary/40"
-                    : "border-border/50"
-                } ${readOnly ? "cursor-default" : "cursor-pointer"}`}
-                style={{ backgroundColor: c.hex }}
-              />
-            ))}
-            {!readOnly && (
-              <label className="h-7 w-7 rounded-full border-2 border-dashed border-border/60 flex items-center justify-center cursor-pointer hover:border-primary/50 text-muted-foreground text-[10px]">
-                <input
-                  type="color"
-                  value={config.primaryColor}
-                  onChange={(e) => update("primaryColor", e.target.value)}
-                  className="sr-only"
-                />
-                +
-              </label>
-            )}
-          </div>
-        </div>
-
-        {/* Accent / Secondary Color */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Trim & Accent Color
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {accentColors.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                disabled={readOnly}
-                title={c.label}
-                onClick={() => update("secondaryColor", c.hex)}
-                className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 shadow-sm ${
-                  config.secondaryColor === c.hex
-                    ? "border-primary scale-110 ring-2 ring-primary/40"
-                    : "border-border/50"
-                } ${readOnly ? "cursor-default" : "cursor-pointer"}`}
-                style={{ backgroundColor: c.hex }}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Embellishments */}
-        <OptionRow
-          label="Embellishment"
-          field="embellishment"
-          options={[
-            { value: "none", label: "None" },
-            { value: "lace", label: "Lace" },
-            { value: "beaded", label: "Beaded" },
-            { value: "embroidery", label: "Embroidery" },
-            { value: "sequin", label: "Sequin" },
-          ]}
-        />
-
-        {/* Live config preview */}
-        <div className="rounded-xl bg-muted/30 border border-border/40 p-3 text-[11px] space-y-1 font-mono">
-          <p className="font-bold text-foreground text-xs mb-2 non-mono font-sans">Summary</p>
-          {(
-            [
-              ["Neckline", config.neckline],
-              ["Sleeve", config.sleeve],
-              ["Skirt", config.skirtShape],
-              ["Length", config.length],
-              ["Embellishment", config.embellishment],
-            ] as [string, string][]
-          ).map(([k, v]) => (
-            <div key={k} className="flex justify-between">
-              <span className="text-muted-foreground">{k}:</span>
-              <span className="text-foreground font-semibold capitalize">{v.replace(/-/g, " ")}</span>
-            </div>
-          ))}
-          <div className="flex items-center justify-between pt-1 border-t border-border/40">
-            <span className="text-muted-foreground">Fabric:</span>
-            <div className="flex items-center gap-1.5">
-              <span
-                className="h-3 w-3 rounded-full border border-border/60 inline-block"
-                style={{ backgroundColor: config.primaryColor }}
-              />
-              <span className="text-foreground font-semibold">{config.primaryColor}</span>
+      {/* Controls */}
+      {!readOnly && (
+        <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              Neckline
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["sweetheart", "round", "v-neck", "square", "boat", "halter"] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => onChange({ ...config, neckline: n })}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-lg border text-xs font-medium capitalize transition-all",
+                    config.neckline === n
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/60 hover:bg-muted/50"
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
             </div>
           </div>
+
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              Sleeves
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["sleeveless", "short", "puff", "three-quarter", "full"] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onChange({ ...config, sleeve: s })}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-lg border text-xs font-medium capitalize transition-all",
+                    config.sleeve === s
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/60 hover:bg-muted/50"
+                  )}
+                >
+                  {s.replace("-", " ")}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              Silhouette / Skirt
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["a-line", "ballgown", "mermaid", "pencil", "high-low"] as const).map((sk) => (
+                <button
+                  key={sk}
+                  type="button"
+                  onClick={() => onChange({ ...config, skirtShape: sk })}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-lg border text-xs font-medium capitalize transition-all",
+                    config.skirtShape === sk
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/60 hover:bg-muted/50"
+                  )}
+                >
+                  {sk.replace("-", " ")}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              Length & Work
+            </p>
+            <div className="grid grid-cols-4 gap-1 mb-2">
+              {(["mini", "midi", "maxi", "floor"] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => onChange({ ...config, length: l })}
+                  className={cn(
+                    "py-1.5 rounded-lg border text-[11px] font-medium capitalize",
+                    config.length === l
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/60 hover:bg-muted/50"
+                  )}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["none", "lace", "embroidery", "beaded", "sequin"] as const).map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => onChange({ ...config, embellishment: e })}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-lg border text-xs font-medium capitalize",
+                    config.embellishment === e
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border/60 hover:bg-muted/50"
+                  )}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/50">
+            <label className="text-xs font-medium space-y-1">
+              <span>Main Color</span>
+              <input
+                type="color"
+                value={config.primaryColor}
+                onChange={(e) => onChange({ ...config, primaryColor: e.target.value })}
+                className="w-full h-9 rounded cursor-pointer border border-border"
+              />
+            </label>
+            <label className="text-xs font-medium space-y-1">
+              <span>Border / Trim</span>
+              <input
+                type="color"
+                value={config.secondaryColor}
+                onChange={(e) => onChange({ ...config, secondaryColor: e.target.value })}
+                className="w-full h-9 rounded cursor-pointer border border-border"
+              />
+            </label>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

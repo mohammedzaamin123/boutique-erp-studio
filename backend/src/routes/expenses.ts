@@ -55,7 +55,7 @@ const shopExpenseSchema = z.object({
   category: z.enum(["MATERIAL", "RENT", "TAILOR_WAGES", "THREAD", "UTILITIES", "STAFF_PAYMENT", "OTHER"]),
   description: z.string().optional(),
   amount: z.number().positive("Expense amount must be greater than zero."),
-  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
   notes: z.string().optional(),
 });
 

@@ -10,7 +10,7 @@ const advanceSchema = z.object({
   staffId: z.string().min(1, "Please choose a staff member."),
   advanceDate: z.coerce.date().optional(),
   amount: z.number().positive("Advance amount must be greater than zero."),
-  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
+  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER", "CARD"]),
   notes: z.string().optional(),
 });
 

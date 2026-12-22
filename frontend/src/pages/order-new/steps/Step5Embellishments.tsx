@@ -1,11 +1,12 @@
 import * as React from "react";
-import { Gem, ArrowLeft, ArrowRight, Check, Sparkles, MessageSquare } from "lucide-react";
+import { Gem, ArrowLeft, ArrowRight, Check, Plus, X, MessageSquare } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { WizardState } from "../types";
 import { HANDWORK_TYPES, PLACEMENT_ZONES } from "../garment-presets";
+import { OptionGridWithCustom } from "../OptionGridWithCustom";
 
 interface Step5EmbellishmentsProps {
   state: WizardState;
@@ -15,148 +16,154 @@ interface Step5EmbellishmentsProps {
 }
 
 export function Step5Embellishments({ state, onChange, onNext, onPrev }: Step5EmbellishmentsProps) {
-  const toggleHandwork = (id: string) => {
-    const current = [...state.handwork];
-    const idx = current.indexOf(id);
-    let next: string[];
-    if (idx >= 0) {
-      next = current.filter((x) => x !== id);
-    } else {
-      next = [...current, id];
-    }
+  const [customWork, setCustomWork] = React.useState("");
 
-    // suggest artisan handwork price if not set
-    const estimatedHandworkPrice = next.length * 1500;
-    onChange({
-      handwork: next,
-      handworkPrice: state.handworkPrice > 0 ? state.handworkPrice : estimatedHandworkPrice,
-    });
+  const toggleHandwork = (id: string) => {
+    const exists = state.handwork.includes(id);
+    const next = exists ? state.handwork.filter((x) => x !== id) : [...state.handwork, id];
+    onChange({ handwork: next });
   };
 
+  const addCustomWork = () => {
+    const trimmed = customWork.trim();
+    if (!trimmed) return;
+    if (!state.handwork.includes(trimmed)) {
+      onChange({ handwork: [...state.handwork, trimmed] });
+    }
+    setCustomWork("");
+  };
+
+  const customItems = state.handwork.filter((h) => !HANDWORK_TYPES.some((t) => t.id === h));
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <Gem className="h-5 w-5 text-primary" /> Handwork, Maggam & Embellishment Atelier
+          <Gem className="h-5 w-5 text-primary" /> Handwork & Embroidery
         </h2>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Commission royal artisan hand embroidery, zardosi metallic wire work, Swarovski stone setting, and moti craft.
+          Pick any work you need or add your own custom handwork. Leave empty if plain stitching.
         </p>
       </div>
 
-      {/* Handwork Types Grid */}
+      {/* Handwork Techniques */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base">Artisan Handwork Techniques (Select Multiple)</CardTitle>
-              <CardDescription>Choose the artisan techniques for this garment</CardDescription>
-            </div>
+            <CardTitle className="text-base">Work Types (Select Any)</CardTitle>
             <span className="text-xs font-semibold text-primary">
-              {state.handwork.length} Techniques Selected
+              {state.handwork.length} selected
             </span>
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
             {HANDWORK_TYPES.map((opt) => {
               const isSelected = state.handwork.includes(opt.id);
               return (
-                <div
+                <button
                   key={opt.id}
+                  type="button"
                   onClick={() => toggleHandwork(opt.id)}
                   className={cn(
-                    "flex flex-col text-left p-3.5 rounded-xl border-2 cursor-pointer transition-all group",
+                    "flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium transition-all text-left",
                     isSelected
                       ? "border-primary bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20"
-                      : "border-border/60 bg-muted/20 hover:border-border hover:bg-muted/50 text-foreground"
+                      : "border-border/70 bg-muted/20 hover:bg-muted/50 text-foreground"
                   )}
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-xs font-bold leading-tight group-hover:text-primary transition-colors">
-                      {opt.name}
-                    </span>
-                    <div
-                      className={cn(
-                        "flex h-4 w-4 items-center justify-center rounded border transition-colors",
-                        isSelected
-                          ? "bg-primary border-primary text-primary-foreground"
-                          : "border-muted-foreground/40"
-                      )}
-                    >
-                      {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
-                    </div>
-                  </div>
-                  {opt.description && (
-                    <span className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
-                      {opt.description}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Placement Zones */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Embellishment Placement & Coverage Area</CardTitle>
-          <CardDescription>Where on the garment the craftsmanship will be centered</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {PLACEMENT_ZONES.map((zone) => {
-              const isSelected = state.embellishmentPlacement === zone.id;
-              return (
-                <button
-                  key={zone.id}
-                  type="button"
-                  onClick={() => onChange({ embellishmentPlacement: zone.id })}
-                  className={cn(
-                    "p-2.5 rounded-xl border text-xs font-semibold text-center transition-all flex flex-col items-center justify-center gap-1",
-                    isSelected
-                      ? "border-primary bg-primary/10 text-primary shadow-sm"
-                      : "border-border/60 hover:bg-muted/40 text-foreground"
-                  )}
-                >
-                  <span>{zone.name}</span>
+                  <span>{opt.name}</span>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" />}
                 </button>
               );
             })}
           </div>
+
+          {/* Custom handwork chips */}
+          {customItems.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {customItems.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary border border-primary/30 px-3 py-1 text-xs font-semibold"
+                >
+                  {item}
+                  <button
+                    type="button"
+                    onClick={() => toggleHandwork(item)}
+                    className="hover:text-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Add Custom Handwork */}
+          <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+            <Input
+              type="text"
+              placeholder="Add custom work (e.g. Name embroidery, Chikankari, French knots)"
+              value={customWork}
+              onChange={(e) => setCustomWork(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustomWork();
+                }
+              }}
+              className="text-sm"
+            />
+            <Button type="button" size="sm" onClick={addCustomWork} className="shrink-0 gap-1">
+              <Plus className="h-4 w-4" /> Add
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
-      {/* Artisan Handwork Fee & Tailor Instructions */}
+      {/* Placement Zone with Custom */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Where should the work go?</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <OptionGridWithCustom
+            options={PLACEMENT_ZONES}
+            value={state.embellishmentPlacement}
+            onChange={(val) => onChange({ embellishmentPlacement: val })}
+            placeholder="Type custom placement (e.g. Collar + pocket + cuffs)"
+            columnsClass="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+          />
+        </CardContent>
+      </Card>
+
+      {/* Fee & Notes */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-primary" /> Artisan Crafting Fee & Instructions
+            <MessageSquare className="h-4 w-4 text-primary" /> Work Charge & Notes
           </CardTitle>
-          <CardDescription>Specify the artisan billing and custom motifs guidance</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="max-w-xs">
-            <Label className="text-xs">Artisan / Handwork Embroidery Fee (₹)</Label>
+            <Label className="text-xs">Handwork / Embroidery Charge (₹)</Label>
             <Input
               type="number"
-              value={state.handworkPrice}
+              placeholder="0"
+              value={state.handworkPrice || ""}
               onChange={(e) => onChange({ handworkPrice: Number(e.target.value) || 0 })}
               className="mt-1"
             />
           </div>
-
           <div>
-            <Label className="text-xs">Motifs & Artisan Notes for the Workshop / Karigar</Label>
+            <Label className="text-xs">Notes for Karigar / Tailor</Label>
             <Textarea
               rows={3}
-              placeholder="e.g. Peacock feather motif on center back yoke with 3D cutdana accents. Antique matte zari thread with champagne gold beads along neckline and sleeve hems..."
+              placeholder="Describe motifs, thread shade, lace placement, or anything special..."
               value={state.handworkNotes}
               onChange={(e) => onChange({ handworkNotes: e.target.value })}
-              className="mt-1 text-xs"
+              className="mt-1 text-sm"
             />
           </div>
         </CardContent>
@@ -168,7 +175,7 @@ export function Step5Embellishments({ state, onChange, onNext, onPrev }: Step5Em
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Fabric
         </Button>
         <Button type="button" onClick={onNext} className="gap-2 px-6">
-          Proceed to Measurements <ArrowRight className="h-4 w-4" />
+          Next: Measurements <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
     </div>

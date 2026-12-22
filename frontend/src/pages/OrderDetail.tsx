@@ -578,114 +578,185 @@ export default function OrderDetailPage() {
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: PRODUCTION PIPELINE */}
+      {/* TAB 2: DRAG-AND-DROP PRODUCTION PIPELINE */}
       {/* =================================================================== */}
       {activeTab === "PRODUCTION" && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-primary" /> End-to-End Production Workflow
+              <Activity className="h-5 w-5 text-primary" /> Production Pipeline (Drag & Drop)
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              Track garment lifecycle from initial design confirmation down to final QC inspection and delivery.
+              Drag any stage card between <strong>To Do</strong>, <strong>In Progress</strong>, and <strong>Done</strong> — or use the quick move buttons.
             </p>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {productionStages?.map((stageItem, idx) => {
-                const isDone = stageItem.status === "DONE";
-                const isInProgress = stageItem.status === "IN_PROGRESS";
-                const isSkipped = stageItem.status === "SKIPPED";
+            {(() => {
+              const stages = productionStages || [];
+              const columns: {
+                key: "PENDING" | "IN_PROGRESS" | "DONE";
+                title: string;
+                headerClass: string;
+                dotClass: string;
+              }[] = [
+                {
+                  key: "PENDING",
+                  title: "To Do",
+                  headerClass: "bg-muted/60 text-foreground border-border",
+                  dotClass: "bg-muted-foreground",
+                },
+                {
+                  key: "IN_PROGRESS",
+                  title: "In Progress",
+                  headerClass: "bg-primary/10 text-primary border-primary/30",
+                  dotClass: "bg-primary animate-pulse",
+                },
+                {
+                  key: "DONE",
+                  title: "Done",
+                  headerClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                  dotClass: "bg-emerald-500",
+                },
+              ];
 
-                return (
-                  <div
-                    key={stageItem.stage}
-                    className={cn(
-                      "flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 rounded-xl border transition-all gap-3",
-                      isDone
-                        ? "border-emerald-500/30 bg-emerald-500/5"
-                        : isInProgress
-                        ? "border-primary bg-primary/5 shadow-sm"
-                        : "border-border/60 bg-card hover:bg-muted/30"
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={cn(
-                          "flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold",
-                          isDone
-                            ? "bg-emerald-500 text-white"
-                            : isInProgress
-                            ? "bg-primary text-primary-foreground animate-pulse"
-                            : "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        {isDone ? <Check className="h-4 w-4 stroke-[3]" /> : idx + 1}
-                      </div>
+              const doneCount = stages.filter((s) => s.status === "DONE").length;
+              const pct = stages.length > 0 ? Math.round((doneCount / stages.length) * 100) : 0;
 
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-foreground">
-                            {stageItem.stage.replace(/_/g, " ")}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                              isDone
-                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                                : isInProgress
-                                ? "bg-primary/20 text-primary"
-                                : "bg-muted text-muted-foreground"
-                            )}
-                          >
-                            {stageItem.status}
-                          </span>
-                        </div>
-                        {stageItem.stageDate && (
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
-                            Recorded: {formatDate(stageItem.stageDate)}
-                          </p>
-                        )}
-                        {stageItem.notes && (
-                          <p className="text-xs text-muted-foreground mt-1 italic">
-                            "{stageItem.notes}"
-                          </p>
-                        )}
-                      </div>
+              return (
+                <div className="space-y-4">
+                  {/* Simple progress bar */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span className="text-muted-foreground">Overall Progress</span>
+                      <span className="text-foreground">{doneCount} / {stages.length} steps done ({pct}%)</span>
                     </div>
-
-                    <div className="flex items-center gap-1.5 self-end sm:self-center">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isInProgress ? "primary" : "outline"}
-                        className="text-xs h-7"
-                        disabled={isInProgress}
-                        onClick={() =>
-                          updateStageStatus.mutate({ stage: stageItem.stage, status: "IN_PROGRESS" })
-                        }
-                      >
-                        In Progress
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isDone ? "primary" : "outline"}
-                        className={cn(
-                          "text-xs h-7",
-                          isDone && "bg-emerald-600 hover:bg-emerald-700 text-white"
-                        )}
-                        onClick={() =>
-                          updateStageStatus.mutate({ stage: stageItem.stage, status: isDone ? "PENDING" : "DONE" })
-                        }
-                      >
-                        {isDone ? "Completed ✓" : "Mark Done"}
-                      </Button>
+                    <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* 3-Column Drag & Drop Kanban Board */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {columns.map((col) => {
+                      const colItems = stages.filter((s) =>
+                        col.key === "PENDING"
+                          ? s.status === "PENDING" || s.status === "SKIPPED"
+                          : s.status === col.key
+                      );
+
+                      return (
+                        <div
+                          key={col.key}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const stageName = e.dataTransfer.getData("text/plain");
+                            if (stageName) {
+                              updateStageStatus.mutate({ stage: stageName, status: col.key });
+                            }
+                          }}
+                          className="flex flex-col rounded-2xl border border-border/70 bg-muted/20 p-3 min-h-[280px] transition-colors"
+                        >
+                          <div
+                            className={cn(
+                              "flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold mb-3",
+                              col.headerClass
+                            )}
+                          >
+                            <span className="flex items-center gap-2">
+                              <span className={cn("h-2 w-2 rounded-full", col.dotClass)} />
+                              {col.title}
+                            </span>
+                            <span className="rounded-full bg-background/80 px-2 py-0.5 text-[11px]">
+                              {colItems.length}
+                            </span>
+                          </div>
+
+                          <div className="space-y-2.5 flex-1">
+                            {colItems.length === 0 && (
+                              <div className="h-20 rounded-xl border border-dashed border-border/70 flex items-center justify-center text-[11px] text-muted-foreground">
+                                Drop a stage here
+                              </div>
+                            )}
+
+                            {colItems.map((stageItem) => (
+                              <div
+                                key={stageItem.stage}
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.setData("text/plain", stageItem.stage);
+                                }}
+                                className="rounded-xl border border-border/80 bg-card p-3 shadow-sm cursor-grab active:cursor-grabbing hover:border-primary/40 transition-all space-y-2"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="text-xs font-bold text-foreground capitalize">
+                                    {stageItem.stage.replace(/_/g, " ").toLowerCase()}
+                                  </span>
+                                  {stageItem.status === "DONE" && (
+                                    <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                                  )}
+                                </div>
+
+                                {stageItem.stageDate && (
+                                  <p className="text-[10px] text-muted-foreground">
+                                    Updated: {formatDate(stageItem.stageDate)}
+                                  </p>
+                                )}
+                                {stageItem.notes && (
+                                  <p className="text-[11px] text-muted-foreground italic line-clamp-2">
+                                    "{stageItem.notes}"
+                                  </p>
+                                )}
+
+                                {/* Touch-friendly quick move buttons */}
+                                <div className="flex items-center gap-1 pt-1">
+                                  {col.key !== "PENDING" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateStageStatus.mutate({
+                                          stage: stageItem.stage,
+                                          status: col.key === "DONE" ? "IN_PROGRESS" : "PENDING",
+                                        })
+                                      }
+                                      className="px-2 py-1 rounded-md border border-border text-[10px] font-semibold hover:bg-muted"
+                                    >
+                                      ← Back
+                                    </button>
+                                  )}
+                                  {col.key !== "DONE" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateStageStatus.mutate({
+                                          stage: stageItem.stage,
+                                          status: col.key === "PENDING" ? "IN_PROGRESS" : "DONE",
+                                        })
+                                      }
+                                      className={cn(
+                                        "ml-auto px-2.5 py-1 rounded-md text-[10px] font-semibold text-white",
+                                        col.key === "PENDING"
+                                          ? "bg-primary hover:opacity-90"
+                                          : "bg-emerald-600 hover:bg-emerald-700"
+                                      )}
+                                    >
+                                      {col.key === "PENDING" ? "Start →" : "Done ✓"}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
       )}

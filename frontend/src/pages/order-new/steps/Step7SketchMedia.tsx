@@ -1,16 +1,48 @@
 import * as React from "react";
-import { PenTool, ArrowLeft, ArrowRight, Eraser, RotateCcw, Trash2, Image, Upload, Plus, X, Sparkles } from "lucide-react";
+import {
+  PenTool,
+  ArrowLeft,
+  ArrowRight,
+  Eraser,
+  RotateCcw,
+  Trash2,
+  Image,
+  Upload,
+  Plus,
+  X,
+  Box,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { WizardState } from "../types";
+import DressStudio3D, { type DressConfig3D } from "@/components/DressStudio3D";
 
 interface Step7SketchMediaProps {
   state: WizardState;
   onChange: (patch: Partial<WizardState>) => void;
   onNext: () => void;
   onPrev: () => void;
+}
+
+function mapNeckTo3D(neck: string): DressConfig3D["neckline"] {
+  const n = (neck || "").toLowerCase();
+  if (n.includes("sweet")) return "sweetheart";
+  if (n.includes("v")) return "v-neck";
+  if (n.includes("square")) return "square";
+  if (n.includes("boat")) return "boat";
+  if (n.includes("halter")) return "halter";
+  return "round";
+}
+
+function mapSleeveTo3D(sleeve: string): DressConfig3D["sleeve"] {
+  const s = (sleeve || "").toLowerCase();
+  if (s.includes("sleeveless")) return "sleeveless";
+  if (s.includes("puff")) return "puff";
+  if (s.includes("full") || s.includes("bishop")) return "full";
+  if (s.includes("three") || s.includes("3/4") || s.includes("elbow")) return "three-quarter";
+  return "short";
 }
 
 export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7SketchMediaProps) {
@@ -22,19 +54,35 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
   const [history, setHistory] = React.useState<ImageData[]>([]);
   const [imageUrlInput, setImageUrlInput] = React.useState("");
 
-  // Initialize canvas
+  const [dress3D, setDress3D] = React.useState<DressConfig3D>({
+    neckline: mapNeckTo3D(state.neck),
+    sleeve: mapSleeveTo3D(state.sleeve),
+    skirtShape: state.garmentType === "LEHENGA" ? "ballgown" : state.garmentType === "GOWN" ? "mermaid" : "a-line",
+    primaryColor: /^#[0-9a-f]{6}$/i.test(state.primaryColor) ? state.primaryColor : "#8B0000",
+    secondaryColor: /^#[0-9a-f]{6}$/i.test(state.borderColor) ? state.borderColor : "#DAA520",
+    embellishment: state.handwork.length > 0 ? "embroidery" : "none",
+    length: state.garmentType === "BLOUSE" ? "mini" : "maxi",
+  });
+
+  // Sync colors & embellishment live if user updates them earlier
+  React.useEffect(() => {
+    setDress3D((prev) => ({
+      ...prev,
+      primaryColor: /^#[0-9a-f]{6}$/i.test(state.primaryColor) ? state.primaryColor : prev.primaryColor,
+      secondaryColor: /^#[0-9a-f]{6}$/i.test(state.borderColor) ? state.borderColor : prev.secondaryColor,
+    }));
+  }, [state.primaryColor, state.borderColor]);
+
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Fill white background if new
     if (!state.sketchData) {
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     } else {
-      // Load existing sketch
       const img = new window.Image();
       img.onload = () => {
         ctx.drawImage(img, 0, 0);
@@ -52,16 +100,20 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
     onChange({ sketchData: canvas.toDataURL("image/png") });
   };
 
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
+  const getCoords = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const x = "touches" in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = "touches" in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+  };
 
+  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getCoords(e);
     ctx.beginPath();
     ctx.moveTo(x, y);
     setIsDrawing(true);
@@ -69,15 +121,9 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
-
-    const rect = canvas.getBoundingClientRect();
-    const x = "touches" in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = "touches" in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
-
+    const { x, y } = getCoords(e);
     ctx.strokeStyle = isEraser ? "#FFFFFF" : color;
     ctx.lineWidth = lineWidth;
     ctx.lineCap = "round";
@@ -95,9 +141,8 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
 
   const clearCanvas = () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     saveCanvasState();
@@ -105,10 +150,8 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
 
   const undo = () => {
     const canvas = canvasRef.current;
-    if (!canvas || history.length === 0) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || history.length === 0) return;
     const nextHistory = [...history];
     const last = nextHistory.pop();
     if (last) {
@@ -118,11 +161,9 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
     }
   };
 
-  // Image Upload Handler
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
-
     Array.from(files).forEach((file) => {
       const reader = new FileReader();
       reader.onload = (event) => {
@@ -150,58 +191,107 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
     });
   };
 
+  const shareSummary = [
+    `Boutique Order Design Preview`,
+    state.customerName ? `Customer: ${state.customerName}` : "",
+    `Garment: ${state.garmentLabel || state.garmentType || "Custom"}`,
+    state.occasion ? `Occasion: ${state.occasion}` : "",
+    state.fabric ? `Fabric: ${state.fabric}` : "",
+    `3D Style: ${dress3D.neckline} neck, ${dress3D.sleeve} sleeve, ${dress3D.skirtShape} (${dress3D.length})`,
+    `Colors: ${dress3D.primaryColor} / Border ${dress3D.secondaryColor}`,
+    state.trialDate ? `Trial: ${state.trialDate}` : "",
+    state.deliveryDate ? `Delivery: ${state.deliveryDate}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
         <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <PenTool className="h-5 w-5 text-primary" /> Digital Fashion Sketchpad & Media References
+          <Box className="h-5 w-5 text-primary" /> 3D Design Preview, Sketch & Reference Photos
         </h2>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Draw live garment cut schematics and attach patron inspiration reference photos.
+          Preview your garment in 3D, capture a high-res render to save with the order, share via WhatsApp, or sketch extra details.
         </p>
       </div>
+
+      {/* Live 3D Couture Studio during Order Creation */}
+      <Card className="border-primary/30">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Box className="h-4 w-4 text-primary" /> Interactive 3D Design Studio
+          </CardTitle>
+          <CardDescription>
+            Rotate, customize neck/sleeves/work, save the render to this order, or share directly on WhatsApp
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <DressStudio3D
+            config={dress3D}
+            onChange={(cfg) => {
+              setDress3D(cfg);
+              onChange({ primaryColor: cfg.primaryColor, borderColor: cfg.secondaryColor });
+            }}
+            onSaveRender={(dataUrl) => {
+              onChange({
+                renderImage3D: dataUrl,
+                referenceImages: [dataUrl, ...state.referenceImages.filter((x) => x !== state.renderImage3D)],
+              });
+            }}
+            shareSummary={shareSummary}
+          />
+          {state.renderImage3D && (
+            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
+              <img
+                src={state.renderImage3D}
+                alt="Saved 3D Render"
+                className="h-12 w-12 rounded-lg object-cover border border-emerald-500/40 bg-white"
+              />
+              <div>
+                <p className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  3D render saved to this order assembly
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  It will be attached to the order sheet and visible to your tailor.
+                </p>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Sketchpad Card */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Interactive Atelier Canvas</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2">
+                <PenTool className="h-4 w-4 text-primary" /> Freehand Sketchpad
+              </CardTitle>
               <CardDescription>
-                Draw custom neckline variations, embroidery placements, or silhouette adjustments
+                Quickly draw neckline cuts, embroidery placement, or custom notes
               </CardDescription>
             </div>
 
-            {/* Canvas Toolbar */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Color swatches */}
               <div className="flex items-center gap-1 p-1 bg-muted rounded-lg border">
-                {[
-                  { hex: "#1A1A1A", label: "Black" },
-                  { hex: "#8B0000", label: "Crimson" },
-                  { hex: "#DAA520", label: "Gold" },
-                  { hex: "#001F3F", label: "Navy" },
-                  { hex: "#046307", label: "Emerald" },
-                ].map((c) => (
+                {["#1A1A1A", "#8B0000", "#DAA520", "#001F3F", "#046307"].map((hex) => (
                   <button
-                    key={c.hex}
+                    key={hex}
                     type="button"
                     onClick={() => {
-                      setColor(c.hex);
+                      setColor(hex);
                       setIsEraser(false);
                     }}
                     className={cn(
-                      "h-5 w-5 rounded-full border border-white/50 transition-transform",
-                      color === c.hex && !isEraser ? "ring-2 ring-primary scale-110" : ""
+                      "h-5 w-5 rounded-full border border-white/50",
+                      color === hex && !isEraser ? "ring-2 ring-primary scale-110" : ""
                     )}
-                    style={{ backgroundColor: c.hex }}
-                    title={c.label}
+                    style={{ backgroundColor: hex }}
                   />
                 ))}
               </div>
-
-              {/* Stroke width */}
               <div className="flex items-center gap-1 p-1 bg-muted rounded-lg border">
                 {[2, 4, 8].map((w) => (
                   <button
@@ -209,7 +299,7 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
                     type="button"
                     onClick={() => setLineWidth(w)}
                     className={cn(
-                      "h-6 px-2 text-xs font-bold rounded flex items-center justify-center",
+                      "h-6 px-2 text-xs font-bold rounded",
                       lineWidth === w ? "bg-primary text-primary-foreground" : "text-muted-foreground"
                     )}
                   >
@@ -217,8 +307,6 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
                   </button>
                 ))}
               </div>
-
-              {/* Eraser */}
               <Button
                 type="button"
                 variant={isEraser ? "primary" : "outline"}
@@ -228,8 +316,6 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
               >
                 <Eraser className="h-3.5 w-3.5" /> Eraser
               </Button>
-
-              {/* Undo */}
               <Button
                 type="button"
                 variant="outline"
@@ -240,8 +326,6 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Undo
               </Button>
-
-              {/* Clear */}
               <Button
                 type="button"
                 variant="outline"
@@ -255,11 +339,11 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-hidden rounded-xl border-2 border-border shadow-inner bg-white flex justify-center">
+          <div className="rounded-xl border border-border overflow-hidden bg-white">
             <canvas
               ref={canvasRef}
-              width={700}
-              height={380}
+              width={800}
+              height={320}
               onMouseDown={startDrawing}
               onMouseMove={draw}
               onMouseUp={stopDrawing}
@@ -267,86 +351,55 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
               onTouchStart={startDrawing}
               onTouchMove={draw}
               onTouchEnd={stopDrawing}
-              className="cursor-crosshair max-w-full touch-none"
+              className="w-full h-[260px] touch-none cursor-crosshair block"
             />
           </div>
-          <p className="text-[11px] text-muted-foreground text-center mt-2">
-            Tip: Use mouse or stylus/touch to sketch. The artwork is permanently attached to this order's job sheet.
-          </p>
         </CardContent>
       </Card>
 
-      {/* Reference Images Gallery & Uploader */}
+      {/* Reference Images */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
-            <Image className="h-4 w-4 text-primary" /> Patron Inspiration & Reference Gallery
+            <Image className="h-4 w-4 text-primary" /> Inspiration & Reference Photos
           </CardTitle>
-          <CardDescription>
-            Attach client reference photos, embroidery swatches, or sample photos
-          </CardDescription>
+          <CardDescription>Upload customer reference pictures or paste image URLs</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Upload Input & URL paste */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-border hover:border-primary/60 cursor-pointer bg-muted/20 hover:bg-muted/40 transition-colors">
-              <Upload className="h-5 w-5 text-muted-foreground mb-1" />
-              <span className="text-xs font-semibold text-foreground">Upload Reference Photos</span>
-              <span className="text-[10px] text-muted-foreground">PNG, JPG, WebP up to 10MB</span>
-              <input
-                type="file"
-                multiple
-                accept="image/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90">
+              <Upload className="h-3.5 w-3.5" /> Upload Photos
+              <input type="file" accept="image/*" multiple onChange={handleFileUpload} className="hidden" />
+            </Label>
 
-            <div className="flex flex-col justify-center p-4 rounded-xl border border-border bg-muted/20">
-              <Label className="text-xs mb-1">Or Paste Image URL</Label>
-              <div className="flex gap-2">
-                <Input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={imageUrlInput}
-                  onChange={(e) => setImageUrlInput(e.target.value)}
-                  className="text-xs h-8"
-                />
-                <Button type="button" size="sm" onClick={handleAddImageUrl} className="h-8 text-xs shrink-0">
-                  <Plus className="h-3 w-3 mr-1" /> Add
-                </Button>
-              </div>
+            <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <Input
+                type="url"
+                placeholder="Paste image URL..."
+                value={imageUrlInput}
+                onChange={(e) => setImageUrlInput(e.target.value)}
+                className="text-xs h-9"
+              />
+              <Button type="button" variant="outline" size="sm" onClick={handleAddImageUrl} className="h-9 gap-1 text-xs">
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Button>
             </div>
           </div>
 
-          {/* Reference Images List */}
           {state.referenceImages.length > 0 && (
-            <div className="pt-2">
-              <span className="text-xs font-semibold text-muted-foreground mb-2 block">
-                Attached References ({state.referenceImages.length}):
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                {state.referenceImages.map((src, idx) => (
-                  <div
-                    key={idx}
-                    className="relative group rounded-xl overflow-hidden border border-border shadow-sm aspect-square bg-muted"
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {state.referenceImages.map((img, i) => (
+                <div key={i} className="relative rounded-xl overflow-hidden border border-border bg-muted/20 group">
+                  <img src={img} alt={`Reference ${i + 1}`} className="w-full h-32 object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(i)}
+                    className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-destructive"
                   >
-                    <img
-                      src={src}
-                      alt={`Reference ${idx + 1}`}
-                      className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeImage(idx)}
-                      className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive"
-                      title="Remove image"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </CardContent>
@@ -358,7 +411,7 @@ export function Step7SketchMedia({ state, onChange, onNext, onPrev }: Step7Sketc
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Measurements
         </Button>
         <Button type="button" onClick={onNext} className="gap-2 px-6">
-          Proceed to Pricing & Schedule <ArrowRight className="h-4 w-4" />
+          Next: Dates, Price & Payment <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
     </div>
