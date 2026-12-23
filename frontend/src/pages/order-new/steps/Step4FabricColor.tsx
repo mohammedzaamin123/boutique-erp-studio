@@ -140,24 +140,152 @@ export function Step4FabricColor({ state, onChange, onNext, onPrev }: Step4Fabri
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <SinglePhotoUploader
-            title="Cloth / Fabric Photo"
-            hint="Upload picture of customer's cloth"
-            value={state.clothImage}
-            onChange={(url) => onChange({ clothImage: url })}
-          />
-          <SinglePhotoUploader
-            title="Lace / Border Photo"
-            hint="Upload picture of lace, piping or border"
-            value={state.laceImage}
-            onChange={(url) => onChange({ laceImage: url })}
-          />
-          <SinglePhotoUploader
-            title="Buttons / Tassels Photo"
-            hint="Upload picture of buttons, hooks or latkans"
-            value={state.buttonImage}
-            onChange={(url) => onChange({ buttonImage: url })}
-          />
+          {/* Cloth / Fabric Photo + Qty & Rate/m */}
+          <div className="space-y-2.5">
+            <SinglePhotoUploader
+              title="Cloth / Fabric Photo"
+              hint="Upload picture of cloth"
+              value={state.clothImage}
+              onChange={(url) => onChange({ clothImage: url })}
+            />
+            <div className="rounded-xl border border-border/70 bg-card p-2.5 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[11px]">Qty (meters)</Label>
+                  <Input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    placeholder="e.g. 2.5"
+                    value={state.fabricQty || ""}
+                    onChange={(e) => {
+                      const qty = Number(e.target.value) || 0;
+                      const rate = Number(state.fabricRate) || 0;
+                      onChange({ fabricQty: qty, fabricPrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px]">Price / meter (₹)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="₹/m"
+                    value={state.fabricRate || ""}
+                    onChange={(e) => {
+                      const rate = Number(e.target.value) || 0;
+                      const qty = Number(state.fabricQty) || 0;
+                      onChange({ fabricRate: rate, fabricPrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-border/50">
+                <span className="text-muted-foreground">Fabric Bill:</span>
+                <span className="font-bold font-mono text-primary">₹{(Number(state.fabricPrice) || 0).toLocaleString("en-IN")}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Lace / Border Photo + Qty & Rate */}
+          <div className="space-y-2.5">
+            <SinglePhotoUploader
+              title="Lace / Border Photo"
+              hint="Upload picture of lace or border"
+              value={state.laceImage}
+              onChange={(url) => onChange({ laceImage: url })}
+            />
+            <div className="rounded-xl border border-border/70 bg-card p-2.5 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[11px]">Qty (meters/pcs)</Label>
+                  <Input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    placeholder="e.g. 4"
+                    value={state.laceQty || ""}
+                    onChange={(e) => {
+                      const qty = Number(e.target.value) || 0;
+                      const rate = Number(state.laceRate) || 0;
+                      onChange({ laceQty: qty, lacePrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px]">Price / unit (₹)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="₹/unit"
+                    value={state.laceRate || ""}
+                    onChange={(e) => {
+                      const rate = Number(e.target.value) || 0;
+                      const qty = Number(state.laceQty) || 0;
+                      onChange({ laceRate: rate, lacePrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-border/50">
+                <span className="text-muted-foreground">Lace Bill:</span>
+                <span className="font-bold font-mono text-primary">₹{(Number(state.lacePrice) || 0).toLocaleString("en-IN")}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Buttons / Tassels Photo + Qty & Rate */}
+          <div className="space-y-2.5">
+            <SinglePhotoUploader
+              title="Buttons / Tassels Photo"
+              hint="Upload picture of buttons or latkans"
+              value={state.buttonImage}
+              onChange={(url) => onChange({ buttonImage: url })}
+            />
+            <div className="rounded-xl border border-border/70 bg-card p-2.5 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[11px]">Qty (pcs/sets)</Label>
+                  <Input
+                    type="number"
+                    step="1"
+                    min="0"
+                    placeholder="e.g. 8"
+                    value={state.buttonQty || ""}
+                    onChange={(e) => {
+                      const qty = Number(e.target.value) || 0;
+                      const rate = Number(state.buttonRate) || 0;
+                      onChange({ buttonQty: qty, buttonPrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px]">Price / pc (₹)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="₹/pc"
+                    value={state.buttonRate || ""}
+                    onChange={(e) => {
+                      const rate = Number(e.target.value) || 0;
+                      const qty = Number(state.buttonQty) || 0;
+                      onChange({ buttonRate: rate, buttonPrice: Number((qty * rate).toFixed(2)) });
+                    }}
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-border/50">
+                <span className="text-muted-foreground">Buttons Bill:</span>
+                <span className="font-bold font-mono text-primary">₹{(Number(state.buttonPrice) || 0).toLocaleString("en-IN")}</span>
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

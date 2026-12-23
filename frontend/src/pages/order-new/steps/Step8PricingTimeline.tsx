@@ -125,12 +125,53 @@ export function Step8PricingTimeline({ state, onChange, onNext, onPrev }: Step8P
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">Fabric Cost (₹)</Label>
+                  <Label className="text-xs">
+                    Fabric Cost (₹)
+                    {state.fabricQty > 0 && state.fabricRate > 0 && (
+                      <span className="ml-1 text-[10px] text-primary font-semibold">
+                        ({state.fabricQty}m × ₹{state.fabricRate}/m)
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     type="number"
                     placeholder="0"
                     value={state.fabricPrice || ""}
                     onChange={(e) => onChange({ fabricPrice: Number(e.target.value) || 0 })}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    Lace / Border (₹)
+                    {state.laceQty > 0 && state.laceRate > 0 && (
+                      <span className="ml-1 text-[10px] text-primary font-semibold">
+                        ({state.laceQty} × ₹{state.laceRate})
+                      </span>
+                    )}
+                  </Label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={state.lacePrice || ""}
+                    onChange={(e) => onChange({ lacePrice: Number(e.target.value) || 0 })}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    Buttons / Tassels (₹)
+                    {state.buttonQty > 0 && state.buttonRate > 0 && (
+                      <span className="ml-1 text-[10px] text-primary font-semibold">
+                        ({state.buttonQty} × ₹{state.buttonRate})
+                      </span>
+                    )}
+                  </Label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={state.buttonPrice || ""}
+                    onChange={(e) => onChange({ buttonPrice: Number(e.target.value) || 0 })}
                     className="mt-1"
                   />
                 </div>

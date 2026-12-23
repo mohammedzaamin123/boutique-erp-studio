@@ -105,7 +105,96 @@ export default function OrderNewPage() {
       const advanceAmount =
         state.paymentTiming === "ADVANCE" ? Number(state.initialPaymentAmount) || 0 : 0;
 
-      // 1. Create Order
+      // Build itemized bill lines so Stitching, Fabric, Lace, Buttons, Handwork, etc. ALL show on the Main Bill
+      const billItems: { itemName: string; description?: string; quantity: number; rate: number }[] = [];
+      const garmentName = state.garmentLabel || state.garmentType || "Custom Garment";
+      if ((Number(state.basePrice) || 0) > 0) {
+        billItems.push({
+          itemName: `${garmentName} (Stitching)`,
+          description: [state.neck, state.sleeve, state.occasion].filter(Boolean).join(" · ") || undefined,
+          quantity: 1,
+          rate: Number(state.basePrice),
+        });
+      }
+      if ((Number(state.fabricPrice) || 0) > 0) {
+        const qty = Number(state.fabricQty) > 0 ? Number(state.fabricQty) : 1;
+        const rate = Number(state.fabricRate) > 0 ? Number(state.fabricRate) : Number(state.fabricPrice);
+        billItems.push({
+          itemName: `Fabric${state.fabric ? ` (${state.fabric})` : ""}`,
+          description: `${qty}m × ₹${rate}/m`,
+          quantity: qty,
+          rate,
+        });
+      }
+      if ((Number(state.lacePrice) || 0) > 0) {
+        const qty = Number(state.laceQty) > 0 ? Number(state.laceQty) : 1;
+        const rate = Number(state.laceRate) > 0 ? Number(state.laceRate) : Number(state.lacePrice);
+        billItems.push({
+          itemName: "Lace / Border",
+          description: `${qty} × ₹${rate}`,
+          quantity: qty,
+          rate,
+        });
+      }
+      if ((Number(state.buttonPrice) || 0) > 0) {
+        const qty = Number(state.buttonQty) > 0 ? Number(state.buttonQty) : 1;
+        const rate = Number(state.buttonRate) > 0 ? Number(state.buttonRate) : Number(state.buttonPrice);
+        billItems.push({
+          itemName: "Buttons / Tassels",
+          description: `${qty} × ₹${rate}`,
+          quantity: qty,
+          rate,
+        });
+      }
+      if ((Number(state.handworkPrice) || 0) > 0) {
+        billItems.push({
+          itemName: "Handwork / Embroidery",
+          description: state.handwork.length ? state.handwork.join(", ") : undefined,
+          quantity: 1,
+          rate: Number(state.handworkPrice),
+        });
+      }
+      if ((Number(state.liningPrice) || 0) > 0) {
+        billItems.push({
+          itemName: `Lining${state.lining ? ` (${state.lining})` : ""}`,
+          quantity: 1,
+          rate: Number(state.liningPrice),
+        });
+      }
+      if ((Number(state.paddingPrice) || 0) > 0) {
+        billItems.push({
+          itemName: "Padding / Cups",
+          quantity: 1,
+          rate: Number(state.paddingPrice),
+        });
+      }
+      if ((Number(state.canCanPrice) || 0) > 0) {
+        billItems.push({
+          itemName: "Can-Can / Flare",
+          quantity: 1,
+          rate: Number(state.canCanPrice),
+        });
+      }
+      for (const extra of state.additionalCharges) {
+        if (extra.label && Number(extra.amount) > 0) {
+          billItems.push({
+            itemName: extra.label,
+            quantity: 1,
+            rate: Number(extra.amount),
+          });
+        }
+      }
+      // If everything was 0, keep one placeholder line for the garment
+      if (billItems.length === 0) {
+        billItems.push({
+          itemName: garmentName,
+          description: [state.fabric, state.neck, state.sleeve, state.occasion].filter(Boolean).join(" · ") || undefined,
+          quantity: 1,
+          rate: totalPrice,
+        });
+      }
+
+      // 1. Create Order with full itemized bill
       const orderPayload = {
         customerId: state.customerId,
         gender: state.gender || undefined,
@@ -114,14 +203,7 @@ export default function OrderNewPage() {
         trialDate: state.trialDate || undefined,
         deliveryDate: state.deliveryDate || undefined,
         status: "PENDING",
-        items: [
-          {
-            itemName: state.garmentLabel || state.garmentType || "Custom Garment",
-            description: [state.fabric, state.neck, state.sleeve, state.occasion].filter(Boolean).join(" · ") || undefined,
-            quantity: 1,
-            rate: totalPrice,
-          },
-        ],
+        items: billItems,
         initialPayment:
           advanceAmount > 0
             ? {

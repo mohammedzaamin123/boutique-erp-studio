@@ -37,13 +37,21 @@ export interface WizardState {
   // ── Step 4: Fabric, Color & Photos ────────────────────────
   fabric: string;
   fabricSource: "BOUTIQUE" | "CUSTOMER";
+  fabricQty: number;         // meters
+  fabricRate: number;        // ₹ per meter
   primaryColor: string;      // hex color
   borderColor: string;
   threadColor: string;
   pattern: string;
   clothImage: string;        // Customer-brought cloth / fabric photo (dataURL)
   laceImage: string;         // Lace / border / trim photo (dataURL)
+  laceQty: number;           // meters / pcs
+  laceRate: number;          // ₹ per meter / pc
+  lacePrice: number;         // auto-computed laceQty * laceRate
   buttonImage: string;       // Button / tassel / accessory photo (dataURL)
+  buttonQty: number;         // pcs / sets
+  buttonRate: number;        // ₹ per pc / set
+  buttonPrice: number;       // auto-computed buttonQty * buttonRate
 
   // ── Step 5: Handwork & Embellishments ─────────────────────
   handwork: string[];
@@ -118,13 +126,21 @@ export const INITIAL_WIZARD_STATE: WizardState = {
 
   fabric: "",
   fabricSource: "CUSTOMER",
+  fabricQty: 0,
+  fabricRate: 0,
   primaryColor: "#8B0000",
   borderColor: "#DAA520",
   threadColor: "",
   pattern: "",
   clothImage: "",
   laceImage: "",
+  laceQty: 0,
+  laceRate: 0,
+  lacePrice: 0,
   buttonImage: "",
+  buttonQty: 0,
+  buttonRate: 0,
+  buttonPrice: 0,
 
   handwork: [],
   embroidery: [],
@@ -171,6 +187,8 @@ export function computeTotalPrice(s: WizardState): number {
     0,
     (Number(s.basePrice) || 0) +
       (Number(s.fabricPrice) || 0) +
+      (Number(s.lacePrice) || 0) +
+      (Number(s.buttonPrice) || 0) +
       (Number(s.handworkPrice) || 0) +
       (Number(s.embroideryPrice) || 0) +
       (Number(s.liningPrice) || 0) +
